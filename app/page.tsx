@@ -13,7 +13,6 @@ import Join from "../components/Join";
 import Parentstestimonial from "../components/Parentstestimonial";
 import Footer from "../components/Footer";
 import Reveal from "../components/Reveal";
-import CoursesHome from "../components/CoursesHome";
 import ClassVideo from "../components/ClassVideo";
 import { WhatsAppFloatingButton } from "../components/WhatsApp";
 
@@ -33,6 +32,9 @@ export default function Home() {
           <Form />
         </Reveal>
         <Reveal>
+          <ClassVideo />
+        </Reveal>
+        <Reveal>
           <Approach />
         </Reveal>
         <Reveal>
@@ -43,10 +45,6 @@ export default function Home() {
         </Reveal>
         <Reveal>
           <Learning2 />
-        </Reveal>
-        <CoursesHome />
-        <Reveal>
-          <ClassVideo />
         </Reveal>
         <Reveal>
           <Roadmap />

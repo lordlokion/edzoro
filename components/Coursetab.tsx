@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { Check } from "lucide-react";
-import Link from "next/link";
 import { cn } from "@/lib/utils";
 import Reveal from "@/components/Reveal";
 import { WhatsAppBuyButton } from "@/components/WhatsApp";
@@ -35,7 +34,7 @@ const planStyles = [
 ];
 
 export default function Component() {
-  const { grade, setGrade, setTier } = useGrade();
+  const { grade, setGrade } = useGrade();
   const group = getGradeGroup(grade);
 
   return (
@@ -136,13 +135,6 @@ export default function Component() {
                     message={`Hi Edzoro! 👋 I want to buy the *${plan.name}* online math course (${plan.sessions} sessions, ${plan.months} months, ₹${plan.price.toLocaleString("en-IN")} — 50% OFF) for ${group.label}. Please share the next steps.`}
                     className="w-full"
                   />
-                  <Link
-                    href="#syllabus"
-                    onClick={() => setTier(plan.key)}
-                    className="block w-full rounded-full border-2 border-[#2d2d2d]/10 py-2.5 text-center text-sm font-semibold text-[#2d2d2d] transition-colors hover:border-[#f15a29] hover:text-[#f15a29]"
-                  >
-                    View this syllabus
-                  </Link>
                 </div>
               </Reveal>
             ))}

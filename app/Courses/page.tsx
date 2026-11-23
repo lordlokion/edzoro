@@ -4,7 +4,6 @@ import Navbar from "@/components/Navbar";
 import Approach from "@/components/Approach";
 import Roadmap from "@/components/Roadmap";
 import Coursetab from "@/components/Coursetab";
-import CourseCurriculum from "@/components/CourseCurriculum";
 import CourseFaq from "@/components/CourseFaq";
 import { GradeProvider } from "@/components/GradeContext";
 import Footer from "@/components/Footer";
@@ -25,7 +24,7 @@ import {
 export const metadata: Metadata = {
   title: "Online Math Course (Grade UKG–10) — Plans, Syllabus & Pricing",
   description:
-    "Explore Edzoro's online Mathematics course for Grade UKG–10 — grade-wise syllabus, live classes, weekly practice and mentor support. Plans from ₹6,999. Enroll on WhatsApp (+91 84271 28631).",
+    "Explore Edzoro's online Mathematics course for Grade UKG–10 — grade-wise plans, live classes, weekly practice and mentor support. Plans from ₹6,999. Enroll on WhatsApp (+91 84271 28631).",
   alternates: { canonical: "https://www.edzoro.com/Courses" },
 };
 
@@ -274,9 +273,6 @@ export default function Courses() {
                   <a href="#buy" className="transition-colors hover:text-[#f15a29]">
                     Plans &amp; pricing ↓
                   </a>
-                  <a href="#syllabus" className="transition-colors hover:text-[#f15a29]">
-                    Full syllabus ↓
-                  </a>
                   <a href="#book-demo" className="transition-colors hover:text-[#f15a29]">
                     Free demo ↓
                   </a>
@@ -304,7 +300,6 @@ export default function Courses() {
 
         <GradeProvider>
           <Coursetab />
-          <CourseCurriculum />
         </GradeProvider>
 
         <CourseFaq />
