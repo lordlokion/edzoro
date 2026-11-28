@@ -10,16 +10,32 @@ The marketing site and the learning portal ship as one Next.js app.
   - Student — `aarav@student.edzoro.com` / `edzoro123`
   - Mentor — `priya@edzoro.com` / `edzoro123`
 - **Routes**: `/app/dashboard`, `/app/classes`, `/app/teacher`, `/app/recordings`,
-  `/app/homework`, `/app/progress`, `/app/schedule`, `/app/intelligence`,
+  `/app/homework`, `/app/tests`, `/app/doubts`, `/app/library`,
+  `/app/notifications`, `/app/progress`, `/app/schedule`, `/app/intelligence`,
   `/app/messages`, plus the mentor console at `/app/teacher-console`.
+- **Tests & mocks**: chapter tests and a full-length mock with a live countdown,
+  auto-submitted at 0:00, instant MCQ marking, teacher marking for written
+  answers, chapter analysis, class-average comparison and attempt history.
+- **Doubt centre**: photo upload, chapter/topic tags, an instant deterministic
+  "Edzoro AI" explanation from the chapter library, mentor replies with text or
+  images, and a resolved state.
+- **Notification centre**: homework, class, test, message, reschedule,
+  attendance, doubt and library updates, with mark-all-read and per-category
+  preferences.
+- **Resource library**: chapter-wise formula sheets, revision notes, important
+  questions and worksheets; search, chapter/type filters, bookmarks, in-app
+  reader and download. Mentors can publish text resources or upload PDFs/images.
 - **Data**: a JSON store at `EDZORO_DATA_DIR` (default `./data`, mounted as the
   `edzoro-data` volume in production). It reseeds a realistic Grade 7 cohort on
-  first run. Delete the file to reset.
+  first run. Delete the file to reset. Uploaded images and PDFs live in
+  `$EDZORO_DATA_DIR/uploads` and are served through `/app/api/uploads/[name]`.
 - **Sessions**: HMAC-signed, httpOnly cookie. Set `EDZORO_SESSION_SECRET` on the
   host for production.
 - **Edzoro Intelligence**: a deterministic engine (`lib/app/intelligence.ts`)
   that scores readiness, predicts a board score, picks focus chapters and builds
-  a weekly plan from the student's own data. No external AI keys required.
+  a weekly plan from the student's own data. No external AI keys required. The
+  doubt-centre first explanation (`lib/app/doubtAI.ts`) follows the same
+  deterministic approach.
 
 ### Enabling `app.edzoro.com`
 

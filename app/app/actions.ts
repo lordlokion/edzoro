@@ -6,7 +6,8 @@ import { authenticate, endSession, getSessionUser, requireUser, startSession } f
 import { updateDb } from "@/lib/app/store";
 import { buildIntelligence, answerQuestion } from "@/lib/app/intelligence";
 import { getDb } from "@/lib/app/store";
-import type { Message } from "@/lib/app/types";
+import { notify } from "@/lib/app/notify";
+import { STUDENT_ID, TEACHER_USER_ID, type Message } from "@/lib/app/types";
 
 export async function loginAction(formData: FormData) {
   const email = String(formData.get("email") || "");
@@ -39,6 +40,13 @@ export async function requestReschedule(formData: FormData) {
       requestedFor: new Date(requestedFor).toISOString(),
       reason,
     };
+    notify(db, {
+      userId: TEACHER_USER_ID,
+      kind: "reschedule",
+      title: `${user.name} requested a reschedule`,
+      body: cls.title,
+      href: "/app/classes",
+    });
   });
   revalidatePath("/app/classes");
   revalidatePath("/app/schedule");
@@ -67,12 +75,11 @@ export async function submitHomework(formData: FormData) {
     hw.answers = { ...hw.answers, ...answers };
     hw.status = new Date(hw.dueAt).getTime() < Date.now() ? "late" : "submitted";
     hw.submittedAt = new Date().toISOString();
-    db.notifications.unshift({
-      id: `ntf_${Date.now()}`,
-      userId: "usr_priya",
-      text: `${user.name} submitted ${hw.title}`,
-      at: new Date().toISOString(),
-      read: false,
+    notify(db, {
+      userId: TEACHER_USER_ID,
+      kind: "homework",
+      title: `${user.name} submitted ${hw.title}`,
+      body: `${hw.questions.length} answers are ready to review.`,
       href: "/app/teacher-console",
     });
   });
@@ -97,6 +104,13 @@ export async function sendMessage(formData: FormData) {
       read: false,
     };
     db.messages.push(msg);
+    notify(db, {
+      userId: user.role === "teacher" ? STUDENT_ID : TEACHER_USER_ID,
+      kind: "message",
+      title: `New message from ${user.name}`,
+      body: text.length > 90 ? `${text.slice(0, 90)}…` : text,
+      href: "/app/messages",
+    });
   });
   revalidatePath("/app/messages");
   revalidatePath("/app/teacher");
@@ -126,12 +140,11 @@ export async function gradeHomework(formData: FormData) {
     hw.status = "graded";
     hw.score = Math.max(0, Math.min(hw.maxScore, Math.round(score)));
     hw.feedback = feedback || "Good effort — keep practising.";
-    db.notifications.unshift({
-      id: `ntf_${Date.now()}`,
+    notify(db, {
       userId: hw.studentId,
-      text: `Priya graded ${hw.title} — ${hw.score}/${hw.maxScore}`,
-      at: new Date().toISOString(),
-      read: false,
+      kind: "homework",
+      title: `Homework graded — ${hw.title} (${hw.score}/${hw.maxScore})`,
+      body: hw.feedback,
       href: `/app/homework/${hw.id}`,
     });
   });

@@ -14,6 +14,16 @@ export function middleware(req: NextRequest) {
   const hasSession = req.cookies.has("edzoro_session");
 
   if (host.startsWith("app.")) {
+    // Route handlers keep their /app/api path on this host (and clean /api
+    // URLs are rewritten to it), so uploaded files and downloads resolve.
+    if (url.pathname.startsWith("/app/api/")) {
+      return NextResponse.next();
+    }
+    if (url.pathname.startsWith("/api/")) {
+      url.pathname = `/app${url.pathname}`;
+      return NextResponse.rewrite(url);
+    }
+
     // Normalise any /app/* URL to its clean equivalent on the subdomain.
     if (url.pathname === "/app" || url.pathname.startsWith("/app/")) {
       const clean = url.pathname.replace(/^\/app/, "") || "/";

@@ -4,7 +4,7 @@ import {
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
-  GraduationCap,
+  HelpCircle,
   MessageSquare,
   Users,
   Video,
@@ -13,6 +13,7 @@ import { requireUser } from "@/lib/app/auth";
 import { getDb } from "@/lib/app/store";
 import { gradeHomework } from "@/app/app/actions";
 import { fmtDateTime, initials, relTime } from "@/lib/app/format";
+import { autoScore, paperMax, writtenPending } from "@/lib/app/tests";
 import { MasteryBar } from "@/components/app/ui";
 import { cn } from "@/lib/utils";
 
@@ -22,10 +23,10 @@ export const metadata = { title: "Mentor Console" };
 export default async function TeacherConsolePage({
   searchParams,
 }: {
-  searchParams: Promise<{ graded?: string }>;
+  searchParams: Promise<{ graded?: string; gradedTest?: string }>;
 }) {
   const user = await requireUser("teacher");
-  const { graded } = await searchParams;
+  const { graded, gradedTest } = await searchParams;
   const db = await getDb();
 
   const students = db.users.filter((u) => u.role === "student");
@@ -33,15 +34,12 @@ export default async function TeacherConsolePage({
     .filter((c) => c.status === "upcoming")
     .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
   const queue = db.homework.filter((h) => h.status === "submitted");
+  const pendingTests = db.attempts.filter((a) => a.status === "submitted");
+  const openDoubts = db.doubts.filter((d) => d.status !== "resolved");
   const recentGraded = db.homework
     .filter((h) => h.status === "graded")
     .sort((a, b) => new Date(b.submittedAt ?? b.assignedAt).getTime() - new Date(a.submittedAt ?? a.assignedAt).getTime())
     .slice(0, 2);
-
-  const allMastery = students.flatMap((s) => db.progress[s.id] ?? []).map((c) => c.mastery);
-  const avgMastery = allMastery.length
-    ? Math.round(allMastery.reduce((a, b) => a + b, 0) / allMastery.length)
-    : 0;
 
   return (
     <div className="space-y-5">
@@ -67,12 +65,23 @@ export default async function TeacherConsolePage({
         </div>
       )}
 
+      {gradedTest && (
+        <div className="flex items-center gap-2 rounded-xl border border-[#22c55e]/25 bg-[#f0fdf4] px-4 py-3 text-sm text-[#15803d]">
+          <CheckCircle2 className="h-4 w-4" /> Test marks saved and the student was notified.
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
           { label: "Active students", value: students.length, icon: Users, tone: "text-[#2d2d2d]" },
           { label: "Upcoming sessions", value: upcoming.length, icon: Video, tone: "text-[#f15a29]" },
-          { label: "To grade", value: queue.length, icon: ClipboardCheck, tone: queue.length ? "text-[#f15a29]" : "text-[#16a34a]" },
-          { label: "Avg mastery", value: `${avgMastery}%`, icon: GraduationCap, tone: "text-[#5b6cff]" },
+          {
+            label: "To grade",
+            value: queue.length + pendingTests.length,
+            icon: ClipboardCheck,
+            tone: queue.length + pendingTests.length ? "text-[#f15a29]" : "text-[#16a34a]",
+          },
+          { label: "Doubts to close", value: openDoubts.length, icon: HelpCircle, tone: openDoubts.length ? "text-[#5b6cff]" : "text-[#16a34a]" },
         ].map((s) => (
           <div key={s.label} className="rounded-2xl border border-[#ececec] bg-white p-4">
             <div className="flex items-center justify-between">
@@ -172,6 +181,82 @@ export default async function TeacherConsolePage({
         </div>
 
         <div className="space-y-4">
+          <div className="rounded-2xl border border-[#ececec] bg-white p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-[#2d2d2d]">Tests to grade</h2>
+              <span className="rounded-full bg-[#eef0ff] px-2 py-0.5 text-[10px] font-bold text-[#5b6cff]">
+                {pendingTests.length}
+              </span>
+            </div>
+            <div className="mt-3 space-y-2">
+              {pendingTests.map((attempt) => {
+                const paper = db.papers.find((p) => p.id === attempt.testId);
+                const student = db.users.find((u) => u.id === attempt.studentId);
+                if (!paper) return null;
+                return (
+                  <Link
+                    key={attempt.id}
+                    href={`/app/teacher-console/tests/${attempt.id}`}
+                    className="block rounded-xl border border-[#f1f1f1] p-3 transition-colors hover:border-[#5b6cff]/40"
+                  >
+                    <div className="text-xs font-bold text-[#2d2d2d]">{paper.title}</div>
+                    <div className="mt-0.5 text-[10px] text-[#999]">
+                      {student?.name} · auto {autoScore(paper, attempt)}/{paperMax(paper)} ·{" "}
+                      {writtenPending(paper, attempt)} written to mark
+                    </div>
+                    <div className="mt-1.5 text-[10px] font-bold text-[#5b6cff]">
+                      Open grading sheet →
+                    </div>
+                  </Link>
+                );
+              })}
+              {pendingTests.length === 0 && (
+                <div className="rounded-xl bg-[#f0fdf4] p-3 text-xs text-[#15803d]">
+                  No written papers waiting. 🎉
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-[#ececec] bg-white p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-[#2d2d2d]">Doubt queue</h2>
+              <span className="rounded-full bg-[#fff5f2] px-2 py-0.5 text-[10px] font-bold text-[#f15a29]">
+                {openDoubts.length}
+              </span>
+            </div>
+            <div className="mt-3 space-y-2">
+              {openDoubts.slice(0, 3).map((doubt) => {
+                const student = db.users.find((u) => u.id === doubt.studentId);
+                return (
+                  <Link
+                    key={doubt.id}
+                    href={`/app/doubts/${doubt.id}`}
+                    className="block rounded-xl border border-[#f1f1f1] p-3 transition-colors hover:border-[#f15a29]/40"
+                  >
+                    <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[#f15a29]">
+                      {doubt.chapter} · {student?.name}
+                    </div>
+                    <div className="mt-0.5 line-clamp-2 text-[11px] text-[#555]">{doubt.text}</div>
+                    <div className="mt-1 text-[10px] text-[#999]">
+                      {doubt.status} · {relTime(doubt.createdAt)}
+                    </div>
+                  </Link>
+                );
+              })}
+              {openDoubts.length === 0 && (
+                <div className="rounded-xl bg-[#f0fdf4] p-3 text-xs text-[#15803d]">
+                  Every doubt is answered. 🎉
+                </div>
+              )}
+              {openDoubts.length > 3 && (
+                <Link href="/app/doubts" className="text-[10px] font-bold text-[#f15a29] hover:underline">
+                  View all {openDoubts.length} doubts →
+                </Link>
+              )}
+            </div>
+          </div>
+
           <div className="rounded-2xl border border-[#ececec] bg-white p-5">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-[#2d2d2d]">Grading queue</h2>

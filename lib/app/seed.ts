@@ -1,5 +1,12 @@
 import { hashPassword } from "@/lib/app/password";
 import {
+  seedAttempts,
+  seedDoubts,
+  seedNotificationData,
+  seedPapers,
+  seedResources,
+} from "@/lib/app/seed-content";
+import {
   STUDENT_ID,
   TEACHER_ID,
   TEACHER_USER_ID,
@@ -433,40 +440,11 @@ export function seed(): DB {
       { id: "slot_7", day: "Sat", start: "11:00 AM", end: "12:00 PM", kind: "class", label: "Doubt session" },
       { id: "slot_8", day: "Sun", start: "10:00 AM", end: "11:00 AM", kind: "blocked", label: "Rest day" },
     ],
-    notifications: [
-      {
-        id: "ntf_1",
-        userId: STUDENT_ID,
-        text: "Priya graded your Integers homework — 17/20",
-        at: at(-5, 18, 22),
-        read: false,
-        href: "/app/homework/hw_3",
-      },
-      {
-        id: "ntf_2",
-        userId: STUDENT_ID,
-        text: "New recording added: Linear Equations — One Variable",
-        at: at(-2, 18, 5),
-        read: false,
-        href: "/app/recordings",
-      },
-      {
-        id: "ntf_3",
-        userId: STUDENT_ID,
-        text: "Class tomorrow at 5:00 PM — Linear Equations word problems",
-        at: at(-1, 16, 0),
-        read: false,
-        href: "/app/classes",
-      },
-      {
-        id: "ntf_4",
-        userId: TEACHER_USER_ID,
-        text: "Aarav submitted Ratio & Proportion homework",
-        at: at(-1, 19, 31),
-        read: false,
-        href: "/app/teacher-console",
-      },
-    ],
+    ...seedNotificationData(at),
+    papers: seedPapers(),
+    attempts: seedAttempts(at),
+    doubts: seedDoubts(at),
+    resources: seedResources(at),
     attendance: { [STUDENT_ID]: { present: 23, total: 25 } },
   };
 }

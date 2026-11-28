@@ -5,9 +5,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ArrowLeft,
+  Bell,
+  BookOpen,
   CalendarDays,
+  ClipboardCheck,
   ClipboardList,
   GraduationCap,
+  HelpCircle,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -31,6 +35,9 @@ const studentNav: NavItem[] = [
   { href: "/app/teacher", label: "My Teacher", icon: GraduationCap },
   { href: "/app/recordings", label: "Recordings", icon: PlayCircle },
   { href: "/app/homework", label: "Homework", icon: ClipboardList },
+  { href: "/app/tests", label: "Tests & Mocks", icon: ClipboardCheck },
+  { href: "/app/doubts", label: "Doubt Centre", icon: HelpCircle },
+  { href: "/app/library", label: "Resource Library", icon: BookOpen },
   { href: "/app/progress", label: "My Progress", icon: TrendingUp },
   { href: "/app/schedule", label: "My Schedule", icon: CalendarDays },
   { href: "/app/intelligence", label: "Edzoro Intelligence", icon: Sparkles },
@@ -40,6 +47,8 @@ const studentNav: NavItem[] = [
 const teacherNav: NavItem[] = [
   { href: "/app/teacher-console", label: "Overview", icon: LayoutDashboard },
   { href: "/app/classes", label: "Live Classes", icon: Video },
+  { href: "/app/doubts", label: "Doubts", icon: HelpCircle },
+  { href: "/app/library", label: "Resource Library", icon: BookOpen },
   { href: "/app/messages", label: "Messages", icon: MessageSquare },
   { href: "/app/schedule", label: "Schedule", icon: CalendarDays },
 ];
@@ -47,12 +56,14 @@ const teacherNav: NavItem[] = [
 export default function AppShell({
   user,
   unread,
+  unreadNotifications,
   greetingText,
   dateLabel,
   children,
 }: {
   user: { name: string; role: "student" | "teacher"; avatarTone: string; grade?: number };
   unread: number;
+  unreadNotifications: number;
   greetingText: string;
   dateLabel: string;
   children: React.ReactNode;
@@ -202,6 +213,18 @@ export default function AppShell({
               <Users className="h-3.5 w-3.5" /> Mentor mode
             </span>
           )}
+          <Link
+            href="/app/notifications"
+            className="relative rounded-xl border border-[#eee] p-2 text-[#555] transition-colors hover:border-[#f15a29]/40 hover:text-[#f15a29]"
+            aria-label="Notifications"
+          >
+            <Bell className="h-5 w-5" />
+            {unreadNotifications > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#f15a29] px-1 text-[10px] font-bold text-white">
+                {unreadNotifications}
+              </span>
+            )}
+          </Link>
           <Link
             href="/app/messages"
             className="relative rounded-xl border border-[#eee] p-2 text-[#555] transition-colors hover:border-[#f15a29]/40 hover:text-[#f15a29]"

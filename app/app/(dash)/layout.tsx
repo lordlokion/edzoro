@@ -2,6 +2,7 @@ import { requireUser } from "@/lib/app/auth";
 import { getDb } from "@/lib/app/store";
 import AppShell from "@/components/app/AppShell";
 import { greeting, todayLabel } from "@/lib/app/format";
+import { unreadCount } from "@/lib/app/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,7 @@ export default async function DashLayout({ children }: { children: React.ReactNo
         grade: user.grade,
       }}
       unread={unread}
+      unreadNotifications={unreadCount(db, user.id)}
       greetingText={greeting()}
       dateLabel={todayLabel()}
     >

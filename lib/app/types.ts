@@ -122,13 +122,126 @@ export type ScheduleSlot = {
   label?: string;
 };
 
+export type NotificationKind =
+  | "homework"
+  | "class"
+  | "test"
+  | "message"
+  | "reschedule"
+  | "attendance"
+  | "doubt"
+  | "resource";
+
 export type Notification = {
   id: string;
   userId: string;
-  text: string;
+  kind: NotificationKind;
+  title: string;
+  body?: string;
   at: string;
   read: boolean;
   href?: string;
+};
+
+export type NotificationPrefs = {
+  userId: string;
+  homework: boolean;
+  classReminders: boolean;
+  testResults: boolean;
+  messages: boolean;
+  reschedule: boolean;
+  attendance: boolean;
+  doubts: boolean;
+  email: boolean;
+  whatsapp: boolean;
+};
+
+/* ------------------------------------------------------------------ tests */
+
+export type QuestionType = "mcq" | "short" | "descriptive";
+
+export type TestQuestion = {
+  id: string;
+  type: QuestionType;
+  prompt: string;
+  options?: string[];
+  /** Index of the correct option for MCQ questions. */
+  correct?: number;
+  marks: number;
+  modelAnswer?: string;
+  chapter: string;
+  topic?: string;
+};
+
+export type TestPaper = {
+  id: string;
+  title: string;
+  kind: "chapter" | "mock";
+  chapter?: string;
+  description: string;
+  durationMins: number;
+  questions: TestQuestion[];
+  /** Seeded class benchmark used in the result analysis. */
+  classAverage: number;
+  published: boolean;
+};
+
+export type TestAttempt = {
+  id: string;
+  testId: string;
+  studentId: string;
+  startedAt: string;
+  submittedAt?: string;
+  answers: Record<string, string>;
+  /** Marks awarded by the teacher for written questions. */
+  questionMarks?: Record<string, number>;
+  status: "in_progress" | "submitted" | "graded";
+  feedback?: string;
+  gradedAt?: string;
+};
+
+/* ----------------------------------------------------------------- doubts */
+
+export type DoubtReply = {
+  id: string;
+  from: "teacher" | "student" | "ai";
+  text: string;
+  imageUrl?: string;
+  at: string;
+};
+
+export type Doubt = {
+  id: string;
+  studentId: string;
+  chapter: string;
+  topic: string;
+  text: string;
+  imageUrl?: string;
+  status: "open" | "answered" | "resolved";
+  createdAt: string;
+  aiExplanation?: string;
+  replies: DoubtReply[];
+};
+
+/* ---------------------------------------------------------------- library */
+
+export type ResourceKind = "formula" | "notes" | "questions" | "worksheet" | "pdf";
+
+export type Resource = {
+  id: string;
+  title: string;
+  kind: ResourceKind;
+  chapter: string;
+  description: string;
+  /** Plain-text body rendered in the reader (and downloadable as .txt). */
+  content?: string;
+  /** An uploaded file served from /app/api/uploads. */
+  fileUrl?: string;
+  fileName?: string;
+  sizeLabel?: string;
+  uploadedBy: string;
+  uploadedAt: string;
+  bookmarkedBy: string[];
 };
 
 export type DB = {
@@ -143,6 +256,11 @@ export type DB = {
   messages: Message[];
   schedule: ScheduleSlot[];
   notifications: Notification[];
+  prefs: NotificationPrefs[];
+  papers: TestPaper[];
+  attempts: TestAttempt[];
+  doubts: Doubt[];
+  resources: Resource[];
   attendance: Record<string, { present: number; total: number }>;
 };
 
