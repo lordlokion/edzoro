@@ -1,7 +1,7 @@
 import { promises as fs } from "fs";
 import path from "path";
 import { seed } from "@/lib/app/seed";
-import type { DB } from "@/lib/app/types";
+import type { DB, NotificationKind } from "@/lib/app/types";
 
 const DATA_DIR = process.env.EDZORO_DATA_DIR || path.join(process.cwd(), "data");
 const DB_FILE = path.join(DATA_DIR, "edzoro-app.json");
@@ -56,11 +56,26 @@ function migrate(db: DB): DB {
 
   db.notifications = db.notifications.map((n) => {
     if (n.title) return n;
-    const legacy = n as unknown as { text?: string };
-    return { ...n, kind: "homework", title: legacy.text ?? "Edzoro update" };
+    const legacy = n as unknown as { text?: string; href?: string };
+    return {
+      ...n,
+      kind: kindFromHref(legacy.href),
+      title: legacy.text ?? "Edzoro update",
+    };
   });
 
   return db;
+}
+
+function kindFromHref(href?: string): NotificationKind {
+  if (!href) return "homework";
+  if (href.includes("/classes") || href.includes("/recordings")) return "class";
+  if (href.includes("/tests")) return "test";
+  if (href.includes("/messages")) return "message";
+  if (href.includes("/doubts")) return "doubt";
+  if (href.includes("/library")) return "resource";
+  if (href.includes("/progress")) return "attendance";
+  return "homework";
 }
 
 /** Mutates the database and writes it back atomically. */
