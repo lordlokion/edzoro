@@ -4,7 +4,7 @@
 # deps — install the dependency tree once
 # ---------------------------------------------------------------------------
 FROM docker.io/library/node:24-slim AS deps
-WORKDIR /app
+WORKDIR /site
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci
 
@@ -24,15 +24,15 @@ FROM docker.io/library/node:24-slim AS runner
 ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME=0.0.0.0
-WORKDIR /app
+WORKDIR /site
 
-# The student portal persists its JSON store in /app/data (a named volume in
+# The student portal persists its JSON store in /site/data (a named volume in
 # production). Create it here so the unprivileged node user can write to it.
-RUN mkdir -p /app/data && chown node:node /app/data
+RUN mkdir -p /site/data && chown node:node /site/data
 
-COPY --from=build --chown=node:node /app/.next/standalone ./
-COPY --from=build --chown=node:node /app/.next/static ./.next/static
-COPY --from=build --chown=node:node /app/public ./public
+COPY --from=build --chown=node:node /site/.next/standalone ./
+COPY --from=build --chown=node:node /site/.next/static ./.next/static
+COPY --from=build --chown=node:node /site/public ./public
 
 USER node
 EXPOSE 3000
