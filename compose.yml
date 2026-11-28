@@ -17,6 +17,13 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:${EDZORO_HTTP_PORT:-8081}:3000"
+    environment:
+      # The student portal keeps its data in /app/data (see the volume below).
+      EDZORO_DATA_DIR: /app/data
+      # Override on the host for production; the fallback keeps local runs simple.
+      EDZORO_SESSION_SECRET: ${EDZORO_SESSION_SECRET:-edzoro-app-session-2026}
+    volumes:
+      - edzoro-data:/app/data
     healthcheck:
       # The script is deliberately free of spaces: compose re-splits string
       # healthcheck arguments on whitespace, which would tear a spaced script
@@ -31,3 +38,6 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+
+volumes:
+  edzoro-data:

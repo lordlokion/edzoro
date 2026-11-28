@@ -48,7 +48,7 @@ export default function Navbar() {
             { href: "/", label: "Home" },
             { href: "/Courses", label: "Courses" },
             { href: "/about", label: "About Us" },
-            { href: "https://app.edzoro.com/", label: "Student Dashboard" },
+            { href: "/app", label: "Student Dashboard" },
           ].map((l) => (
             <Link
               key={l.label}
@@ -126,7 +126,7 @@ export default function Navbar() {
 
           <Link
             className="block text-[#333] hover:text-[#f15a29]"
-            href="https://app.edzoro.com"
+            href="/app"
           >
             Student Dashboard
           </Link>

@@ -1,5 +1,32 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Student & mentor portal (`/app`)
+
+The marketing site and the learning portal ship as one Next.js app.
+
+- **Live at** `www.edzoro.com/app` today; the middleware also serves it at the
+  root of `app.edzoro.com` once that hostname points at the tunnel.
+- **Demo logins** (seeded on first run):
+  - Student — `aarav@student.edzoro.com` / `edzoro123`
+  - Mentor — `priya@edzoro.com` / `edzoro123`
+- **Routes**: `/app/dashboard`, `/app/classes`, `/app/teacher`, `/app/recordings`,
+  `/app/homework`, `/app/progress`, `/app/schedule`, `/app/intelligence`,
+  `/app/messages`, plus the mentor console at `/app/teacher-console`.
+- **Data**: a JSON store at `EDZORO_DATA_DIR` (default `./data`, mounted as the
+  `edzoro-data` volume in production). It reseeds a realistic Grade 7 cohort on
+  first run. Delete the file to reset.
+- **Sessions**: HMAC-signed, httpOnly cookie. Set `EDZORO_SESSION_SECRET` on the
+  host for production.
+- **Edzoro Intelligence**: a deterministic engine (`lib/app/intelligence.ts`)
+  that scores readiness, predicts a board score, picks focus chapters and builds
+  a weekly plan from the student's own data. No external AI keys required.
+
+### Enabling `app.edzoro.com`
+
+1. Cloudflare DNS → add `CNAME app` → `<tunnel-id>.cfargotunnel.com` (proxied).
+2. Tunnel → public hostname `app.edzoro.com` → `http://localhost:8081`.
+3. Nothing to change in code: the middleware rewrites the host to `/app/*`.
+
 ## Getting Started
 
 First, run the development server:

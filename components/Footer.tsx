@@ -49,7 +49,7 @@ export default function Component() {
                 </Link>
               </li>
               <li>
-                <a href="https://app.edzoro.com/" className="text-white/80 transition-colors hover:text-[#f15a29]">
+                <a href="/app" className="text-white/80 transition-colors hover:text-[#f15a29]">
                   Student Dashboard
                 </a>
               </li>

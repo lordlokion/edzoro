@@ -26,6 +26,10 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0
 WORKDIR /app
 
+# The student portal persists its JSON store in /app/data (a named volume in
+# production). Create it here so the unprivileged node user can write to it.
+RUN mkdir -p /app/data && chown node:node /app/data
+
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
