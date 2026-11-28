@@ -17,9 +17,11 @@ export function middleware(req: NextRequest) {
     // Route handlers keep their /app/api path on this host (and clean /api
     // URLs are rewritten to it), so uploaded files and downloads resolve.
     if (url.pathname.startsWith("/app/api/")) {
+      if (!hasSession) return NextResponse.redirect(new URL("/login", req.url));
       return NextResponse.next();
     }
     if (url.pathname.startsWith("/api/")) {
+      if (!hasSession) return NextResponse.redirect(new URL("/login", req.url));
       url.pathname = `/app${url.pathname}`;
       return NextResponse.rewrite(url);
     }
