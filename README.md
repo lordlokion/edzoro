@@ -9,13 +9,19 @@ The marketing site and the learning portal ship as one Next.js app.
 - **Demo logins** (seeded on first run):
   - Student — `aarav@student.edzoro.com` / `edzoro123`
   - Mentor — `priya@edzoro.com` / `edzoro123`
+  - Admin — `admin@edzoro.com` / `edzoro123`
+- **Accounts**: students self-sign up at `/app/signup` and stay `pending` until
+  the admin approves them and assigns a mentor. The admin console at `/app/admin`
+  also creates mentor accounts. Teachers only ever see their assigned roster.
 - **Routes**: `/app/dashboard`, `/app/classes`, `/app/teacher`, `/app/recordings`,
   `/app/homework`, `/app/tests`, `/app/doubts`, `/app/library`,
   `/app/notifications`, `/app/progress`, `/app/schedule`, `/app/intelligence`,
-  `/app/messages`, plus the mentor console at `/app/teacher-console`.
-- **Tests & mocks**: chapter tests and a full-length mock with a live countdown,
-  auto-submitted at 0:00, instant MCQ marking, teacher marking for written
-  answers, chapter analysis, class-average comparison and attempt history.
+  `/app/messages`, plus the mentor console at `/app/teacher-console` (papers,
+  class scheduler, homework) and the admin console at `/app/admin`.
+- **Tests & mocks**: teachers build MCQ and written papers, choose students,
+  set an opening/due window and attempt limit. Students see only assigned papers;
+  MCQs are marked instantly, written answers go to the mentor's grading sheet,
+  and results show chapter analysis, real class average and attempt history.
 - **Doubt centre**: photo upload, chapter/topic tags, an instant deterministic
   "Edzoro AI" explanation from the chapter library, mentor replies with text or
   images, and a resolved state.
@@ -25,15 +31,22 @@ The marketing site and the learning portal ship as one Next.js app.
 - **Resource library**: chapter-wise formula sheets, revision notes, important
   questions and worksheets; search, chapter/type filters, bookmarks, in-app
   reader and download. Mentors can publish text resources or upload PDFs/images.
-- **Data**: a JSON store at `EDZORO_DATA_DIR` (default `./data`, mounted as the
-  `edzoro-data` volume in production). It reseeds a realistic Grade 7 cohort on
-  first run. Delete the file to reset. Uploaded images and PDFs live in
+- **Data**: Postgres when `DATABASE_URL` is set (the production compose stack
+  runs a `postgres:16-alpine` service); otherwise a local JSON store at
+  `EDZORO_DATA_DIR`. The portal document is one JSONB row guarded by a row lock,
+  so concurrent writes are serialised. Uploaded images and PDFs still live in
   `$EDZORO_DATA_DIR/uploads` and are served through `/app/api/uploads/[name]`.
+  Both stores reseed the demo cohort on first run; deleting the Postgres volume
+  or the JSON file resets it.
 - **Sessions**: HMAC-signed, httpOnly cookie. Set `EDZORO_SESSION_SECRET` on the
   host for production.
+- **Live classes**: the mentor pastes a Meet/Zoom/custom `http(s)` link per
+  session; only assigned students see it. After a session ends the mentor marks
+  present/missed, which feeds attendance in Edzoro Intelligence.
 - **Edzoro Intelligence**: a deterministic engine (`lib/app/intelligence.ts`)
   that scores readiness, predicts a board score, picks focus chapters and builds
-  a weekly plan from the student's own data. No external AI keys required. The
+  a weekly plan from real attempts, graded homework, attendance and class
+  activity — no seeded performance numbers. No external AI keys required. The
   doubt-centre first explanation (`lib/app/doubtAI.ts`) follows the same
   deterministic approach.
 
@@ -89,7 +102,7 @@ Cloudflare.
 
    ```bash
    git clone https://github.com/lordlokion/edzoro /srv/edzoro
-   cd /srv/edzoro && podman compose up -d --build
+   cd /srv/edzoro && EDZORO_SESSION_SECRET='…' EDZORO_DB_PASSWORD='…' podman compose up -d --build
    sudo install -m 644 deploy/edzoro.service /etc/systemd/system/edzoro.service
    sudo systemctl daemon-reload && sudo systemctl enable --now edzoro
    ```

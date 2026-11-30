@@ -47,6 +47,7 @@ export function seed(): DB {
         passwordHash: hashPassword(PASSWORD),
         grade: 7,
         teacherId: TEACHER_ID,
+        status: "active",
         avatarTone: "from-[#f15a29] to-[#ff9a6c]",
         joined: "2025-04-12",
       },
@@ -56,8 +57,19 @@ export function seed(): DB {
         name: "Priya Menon",
         email: "priya@edzoro.com",
         passwordHash: hashPassword(PASSWORD),
+        status: "active",
         avatarTone: "from-[#5b6cff] to-[#8b9bff]",
         joined: "2023-01-09",
+      },
+      {
+        id: "usr_admin",
+        role: "admin",
+        name: "Edzoro Admin",
+        email: "admin@edzoro.com",
+        passwordHash: hashPassword(PASSWORD),
+        status: "active",
+        avatarTone: "from-[#2d2d2d] to-[#6b6b6b]",
+        joined: "2023-01-01",
       },
     ],
     teachers: [
@@ -92,6 +104,7 @@ export function seed(): DB {
         durationMins: 45,
         status: "upcoming",
         joinUrl: "#join",
+        createdBy: TEACHER_USER_ID,
         topicNote: "Bring your worksheet 4 — we will solve questions 5 to 8 together.",
       },
       {
@@ -104,6 +117,7 @@ export function seed(): DB {
         durationMins: 45,
         status: "upcoming",
         joinUrl: "#join",
+        createdBy: TEACHER_USER_ID,
         topicNote: "We will use real-life examples: recipes, maps and cricket run rates.",
       },
       {
@@ -116,6 +130,7 @@ export function seed(): DB {
         durationMins: 45,
         status: "completed",
         joinUrl: "#join",
+        createdBy: TEACHER_USER_ID,
       },
       {
         id: "cls_4",
@@ -127,6 +142,7 @@ export function seed(): DB {
         durationMins: 45,
         status: "completed",
         joinUrl: "#join",
+        createdBy: TEACHER_USER_ID,
       },
       {
         id: "cls_5",
@@ -138,6 +154,7 @@ export function seed(): DB {
         durationMins: 45,
         status: "completed",
         joinUrl: "#join",
+        createdBy: TEACHER_USER_ID,
       },
       {
         id: "cls_6",
@@ -149,6 +166,7 @@ export function seed(): DB {
         durationMins: 45,
         status: "missed",
         joinUrl: "#join",
+        createdBy: TEACHER_USER_ID,
       },
       {
         id: "cls_7",
@@ -160,6 +178,7 @@ export function seed(): DB {
         durationMins: 45,
         status: "completed",
         joinUrl: "#join",
+        createdBy: TEACHER_USER_ID,
       },
       {
         id: "cls_8",
@@ -171,6 +190,7 @@ export function seed(): DB {
         durationMins: 45,
         status: "completed",
         joinUrl: "#join",
+        createdBy: TEACHER_USER_ID,
       },
     ],
     recordings: [
@@ -441,7 +461,12 @@ export function seed(): DB {
       { id: "slot_8", day: "Sun", start: "10:00 AM", end: "11:00 AM", kind: "blocked", label: "Rest day" },
     ],
     ...seedNotificationData(at),
-    papers: seedPapers(),
+    papers: seedPapers().map((paper) => ({
+      ...paper,
+      createdBy: TEACHER_USER_ID,
+      assignedTo: [STUDENT_ID],
+      maxAttempts: 3,
+    })),
     attempts: seedAttempts(at),
     doubts: seedDoubts(at),
     resources: seedResources(at),

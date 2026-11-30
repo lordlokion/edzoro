@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb, updateDb } from "@/lib/app/store";
 import { verifyPassword } from "@/lib/app/password";
+import { homeFor, isActive } from "@/lib/app/access";
 import type { Role, User } from "@/lib/app/types";
 
 const COOKIE = "edzoro_session";
@@ -64,14 +65,16 @@ export async function getSessionUser(): Promise<User | null> {
   const payload = readToken(token);
   if (!payload) return null;
   const db = await getDb();
-  return db.users.find((u) => u.id === payload.sub) ?? null;
+  const user = db.users.find((u) => u.id === payload.sub) ?? null;
+  if (!user || !isActive(user)) return null;
+  return user;
 }
 
 /** Server-side guard for app pages. */
 export async function requireUser(role?: Role): Promise<User> {
   const user = await getSessionUser();
   if (!user) redirect("/app/login");
-  if (role && user.role !== role) redirect("/app/dashboard");
+  if (role && user.role !== role) redirect(homeFor(user.role));
   return user;
 }
 

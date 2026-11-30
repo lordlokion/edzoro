@@ -3,14 +3,15 @@ import { redirect } from "next/navigation";
 import { ArrowRight, Check, Sparkles } from "lucide-react";
 import { loginAction } from "@/app/app/actions";
 import { getSessionUser } from "@/lib/app/auth";
+import { homeFor } from "@/lib/app/access";
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; signup?: string }>;
 }) {
   const user = await getSessionUser();
-  if (user) redirect(user.role === "teacher" ? "/app/teacher-console" : "/app/dashboard");
-  const { error } = await searchParams;
+  if (user) redirect(homeFor(user.role));
+  const { error, signup } = await searchParams;
 
   return (
     <div className="grid min-h-screen bg-[#faf9f9] lg:grid-cols-2">
@@ -96,10 +97,20 @@ export default async function LoginPage({
             Sign in to your Edzoro learning portal.
           </p>
 
+          {signup && (
+            <div className="mt-5 rounded-xl border border-[#22c55e]/25 bg-[#f0fdf4] px-3.5 py-2.5 text-sm text-[#15803d]">
+              Account created. An admin will approve it and assign your mentor —
+              then you can sign in.
+            </div>
+          )}
+
           {error && (
             <div className="mt-5 rounded-xl border border-[#f15a29]/25 bg-[#fff5f2] px-3.5 py-2.5 text-sm text-[#c2410c]">
-              That email and password don&apos;t match. Try again or use a demo
-              login below.
+              {error === "pending"
+                ? "Your account is waiting for admin approval. You will be able to sign in once a mentor is assigned."
+                : error === "rejected"
+                  ? "This account was not approved. Contact Edzoro on WhatsApp if you think that is a mistake."
+                  : "That email and password don't match. Try again or use a demo login below."}
             </div>
           )}
 
@@ -175,9 +186,30 @@ export default async function LoginPage({
                 <ArrowRight className="h-4 w-4 text-[#f15a29]" />
               </button>
             </form>
+            <form action={loginAction}>
+              <input type="hidden" name="email" value="admin@edzoro.com" />
+              <input type="hidden" name="password" value="edzoro123" />
+              <button
+                type="submit"
+                className="flex w-full items-center justify-between rounded-xl border border-[#ececec] bg-white px-4 py-3 text-left transition-colors hover:border-[#f15a29]/40"
+              >
+                <span>
+                  <span className="block text-sm font-semibold text-[#2d2d2d]">Admin demo</span>
+                  <span className="block text-[11px] text-[#999]">Approve students · assign mentors</span>
+                </span>
+                <ArrowRight className="h-4 w-4 text-[#f15a29]" />
+              </button>
+            </form>
           </div>
 
-          <p className="mt-8 text-center text-[11px] text-[#aaa]">
+          <p className="mt-6 text-center text-xs text-[#777]">
+            New student?{" "}
+            <Link href="/app/signup" className="font-bold text-[#f15a29] hover:underline">
+              Create your account
+            </Link>
+          </p>
+
+          <p className="mt-3 text-center text-[11px] text-[#aaa]">
             Need help?{" "}
             <Link href="/" className="font-semibold text-[#f15a29] hover:underline">
               Back to edzoro.com

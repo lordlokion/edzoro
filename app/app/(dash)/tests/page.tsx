@@ -10,8 +10,9 @@ import {
 } from "lucide-react";
 import { requireUser } from "@/lib/app/auth";
 import { getDb } from "@/lib/app/store";
+import { paperAssignedTo, paperAvailability } from "@/lib/app/access";
 import { startTest } from "@/app/app/actions-tests";
-import { fmtDate, relTime } from "@/lib/app/format";
+import { fmtDate, fmtDateTime, relTime } from "@/lib/app/format";
 import {
   attemptTotal,
   autoScore,
@@ -24,11 +25,19 @@ import { cn } from "@/lib/utils";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Tests & Mocks" };
 
-export default async function TestsPage() {
+export default async function TestsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
   const user = await requireUser("student");
+  const { error } = await searchParams;
   const db = await getDb();
 
-  const papers = db.papers.filter((p) => p.published);
+  const allPapers = db.papers;
+  const papers = db.papers.filter(
+    (p) => p.published && paperAssignedTo(p, user.id),
+  );
   const attempts = db.attempts
     .filter((a) => a.studentId === user.id)
     .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
@@ -61,6 +70,18 @@ export default async function TestsPage() {
         </p>
       </header>
 
+      {error && (
+        <div className="rounded-xl border border-[#fca5a5] bg-[#fef2f2] px-4 py-3 text-sm text-[#dc2626]">
+          {error === "opens"
+            ? "That paper is not open yet. Check the opening time on the card."
+            : error === "closed"
+              ? "The window for that paper has closed. Ask your mentor for an extension."
+              : error === "attempts"
+                ? "You have used every attempt allowed for that paper."
+                : "That paper is not available right now."}
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s) => (
           <div key={s.label} className="rounded-2xl border border-[#ececec] bg-white p-4">
@@ -71,6 +92,16 @@ export default async function TestsPage() {
           </div>
         ))}
       </div>
+
+      {papers.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-[#e5e5e5] bg-white p-10 text-center">
+          <ClipboardCheck className="mx-auto h-8 w-8 text-[#ddd]" />
+          <p className="mt-3 text-sm font-semibold text-[#2d2d2d]">No papers assigned yet</p>
+          <p className="mt-1 text-xs text-[#999]">
+            Your mentor will publish a paper here. You will also get a notification.
+          </p>
+        </div>
+      )}
 
       {(["chapter", "mock"] as const).map((kind) => {
         const list = papers.filter((p) => p.kind === kind);
@@ -103,6 +134,15 @@ export default async function TestsPage() {
                   ? Math.round((attemptTotal(paper, bestAttempt) / paperMax(paper)) * 100)
                   : null;
                 const tone = bestPct !== null ? scoreTone(bestPct) : null;
+                const availability = paperAvailability(paper, db.attempts, user.id);
+                const attemptsLeft =
+                  paper.maxAttempts === undefined
+                    ? null
+                    : Math.max(
+                        0,
+                        paper.maxAttempts -
+                          mine.filter((a) => a.status !== "in_progress").length,
+                      );
 
                 return (
                   <div
@@ -132,6 +172,9 @@ export default async function TestsPage() {
                       <span>{paper.questions.length} questions</span>
                       <span>{paperMax(paper)} marks</span>
                       <span>{mine.length} attempt{mine.length === 1 ? "" : "s"}</span>
+                      {attemptsLeft !== null && <span>{attemptsLeft} left</span>}
+                      {paper.opensAt && <span>Opens {fmtDateTime(paper.opensAt)}</span>}
+                      {paper.dueAt && <span>Due {fmtDateTime(paper.dueAt)}</span>}
                     </div>
 
                     <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -142,7 +185,7 @@ export default async function TestsPage() {
                         >
                           <PlayCircle className="h-3.5 w-3.5" /> Resume test
                         </Link>
-                      ) : (
+                      ) : availability.open ? (
                         <form action={startTest}>
                           <input type="hidden" name="testId" value={paper.id} />
                           <button
@@ -153,6 +196,15 @@ export default async function TestsPage() {
                             {mine.length ? "Retake test" : "Start test"}
                           </button>
                         </form>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#faf9f9] px-3.5 py-2 text-xs font-bold text-[#999]">
+                          <Clock className="h-3.5 w-3.5" />
+                          {availability.reason === "opens"
+                            ? `Opens ${paper.opensAt ? fmtDateTime(paper.opensAt) : "soon"}`
+                            : availability.reason === "attempts"
+                              ? "No attempts left"
+                              : "Closed"}
+                        </span>
                       )}
                       {latest && (
                         <Link
@@ -190,7 +242,7 @@ export default async function TestsPage() {
           ) : (
             <div className="divide-y divide-[#f1f1f1]">
               {attempts.map((attempt) => {
-                const paper = papers.find((p) => p.id === attempt.testId);
+                const paper = allPapers.find((p) => p.id === attempt.testId);
                 if (!paper) return null;
                 const total = attemptTotal(paper, attempt);
                 const max = paperMax(paper);

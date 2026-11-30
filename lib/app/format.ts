@@ -90,3 +90,15 @@ export function toneForMastery(mastery: number) {
   if (mastery >= 65) return { bar: "bg-[#f59e0b]", text: "text-[#d97706]", label: "On track" };
   return { bar: "bg-[#f15a29]", text: "text-[#f15a29]", label: "Needs work" };
 }
+
+/**
+ * Parses a `datetime-local` value from the portal as India Standard Time.
+ * Browsers send no timezone, and the server runs in UTC, so appending the IST
+ * offset keeps a 5:00 PM class at 5:00 PM for the student.
+ */
+export function parseIstDateTime(raw: string): Date {
+  if (!raw) return new Date(NaN);
+  if (/[zZ]$|[+-]\d{2}:\d{2}$/.test(raw)) return new Date(raw);
+  const withSeconds = raw.length === 16 ? `${raw}:00` : raw;
+  return new Date(`${withSeconds}+05:30`);
+}

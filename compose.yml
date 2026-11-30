@@ -7,19 +7,42 @@
 # routes edzoro.com and www.edzoro.com to http://localhost:8081 (the tunnel
 # runs with host networking, so localhost is the host). TLS terminates at
 # Cloudflare.
+#
+# Postgres stores accounts, assignments, papers, attempts, classes and every
+# other portal record. The edzoro-data volume still holds uploaded files.
 
 name: edzoro
 
 services:
+  db:
+    image: docker.io/library/postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: edzoro
+      POSTGRES_PASSWORD: "${EDZORO_DB_PASSWORD:-edzoro-local-2026}"
+      POSTGRES_DB: edzoro
+    volumes:
+      - edzoro-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U edzoro -d edzoro"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
   web:
     build: .
     image: edzoro-web
     restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${EDZORO_HTTP_PORT:-8081}:3000"
     environment:
-      # The student portal keeps its data in /site/data (see the volume below).
+      # Uploaded files stay on the data volume; Postgres holds the metadata.
       EDZORO_DATA_DIR: /site/data
+      DATABASE_URL: "postgres://edzoro:${EDZORO_DB_PASSWORD:-edzoro-local-2026}@db:5432/edzoro"
       # Override on the host for production; the fallback keeps local runs simple.
       EDZORO_SESSION_SECRET: ${EDZORO_SESSION_SECRET:-edzoro-app-session-2026}
     volumes:
@@ -41,3 +64,4 @@ services:
 
 volumes:
   edzoro-data:
+  edzoro-pgdata:

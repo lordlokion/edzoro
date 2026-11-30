@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/app/auth";
 import { getDb, updateDb } from "@/lib/app/store";
-import { notify } from "@/lib/app/notify";
+import { myStudentIds, teacherUserIdForStudent } from "@/lib/app/access";
+import { notify, notifyAdmins, notifyStudentTeacher } from "@/lib/app/notify";
 import { explainDoubt } from "@/lib/app/doubtAI";
 import { saveUpload } from "@/lib/app/uploads";
-import { TEACHER_USER_ID, type DoubtReply } from "@/lib/app/types";
+import type { DoubtReply } from "@/lib/app/types";
 
 function newId(prefix: string) {
   return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -37,13 +38,23 @@ export async function createDoubt(formData: FormData) {
       replies: [],
     };
     db.doubts.unshift(doubt);
-    notify(db, {
-      userId: TEACHER_USER_ID,
-      kind: "doubt",
-      title: `New doubt from ${user.name} — ${chapter}`,
-      body: topic || text.slice(0, 80),
-      href: `/app/doubts/${doubt.id}`,
-    });
+    const teacherUserId = teacherUserIdForStudent(db, user.id);
+    if (teacherUserId) {
+      notify(db, {
+        userId: teacherUserId,
+        kind: "doubt",
+        title: `New doubt from ${user.name} — ${chapter}`,
+        body: topic || text.slice(0, 80),
+        href: `/app/doubts/${doubt.id}`,
+      });
+    } else {
+      notifyAdmins(db, {
+        kind: "doubt",
+        title: `${user.name} needs a mentor for a doubt`,
+        body: `${chapter} · assign this student to a teacher.`,
+        href: "/app/admin",
+      });
+    }
     return doubt.id;
   });
 
@@ -65,6 +76,7 @@ export async function replyDoubt(formData: FormData) {
     const doubt = db.doubts.find((d) => d.id === doubtId);
     if (!doubt) return;
     if (user.role === "student" && doubt.studentId !== user.id) return;
+    if (user.role === "teacher" && !myStudentIds(db, user.id).includes(doubt.studentId)) return;
 
     const reply: DoubtReply = {
       id: newId("dbr"),
@@ -85,8 +97,7 @@ export async function replyDoubt(formData: FormData) {
         href: `/app/doubts/${doubt.id}`,
       });
     } else {
-      notify(db, {
-        userId: TEACHER_USER_ID,
+      notifyStudentTeacher(db, doubt.studentId, {
         kind: "doubt",
         title: `${user.name} added to a doubt thread`,
         body: text.length > 90 ? `${text.slice(0, 90)}…` : text,
@@ -108,6 +119,7 @@ export async function resolveDoubt(formData: FormData) {
     const doubt = db.doubts.find((d) => d.id === doubtId);
     if (!doubt) return;
     if (user.role === "student" && doubt.studentId !== user.id) return;
+    if (user.role === "teacher" && !myStudentIds(db, user.id).includes(doubt.studentId)) return;
     doubt.status = "resolved";
     if (user.role === "teacher") {
       notify(db, {

@@ -135,7 +135,7 @@ export default async function AttemptPage({ params }: { params: Promise<{ id: st
 
           <div className="flex items-center gap-2 rounded-2xl border border-[#eef0ff] bg-[#f7f8ff] p-4 text-[11px] leading-relaxed text-[#5b6cff]">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
-            Objective answers are evaluated the moment you submit. Written answers go to Priya
+            Objective answers are evaluated the moment you submit. Written answers go to your mentor
             and appear in your result once graded.
           </div>
 

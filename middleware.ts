@@ -42,7 +42,7 @@ export function middleware(req: NextRequest) {
       return NextResponse.next();
     }
 
-    if (url.pathname !== "/login" && !hasSession) {
+    if (url.pathname !== "/login" && url.pathname !== "/signup" && !hasSession) {
       return NextResponse.redirect(new URL("/login", req.url));
     }
 
@@ -50,7 +50,11 @@ export function middleware(req: NextRequest) {
     return NextResponse.rewrite(url);
   }
 
-  if (url.pathname.startsWith("/app") && !url.pathname.startsWith("/app/login")) {
+  if (
+    url.pathname.startsWith("/app") &&
+    !url.pathname.startsWith("/app/login") &&
+    !url.pathname.startsWith("/app/signup")
+  ) {
     if (!hasSession) {
       const login = new URL("/app/login", req.url);
       login.searchParams.set("next", url.pathname);

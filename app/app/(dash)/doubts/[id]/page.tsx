@@ -10,6 +10,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { requireUser } from "@/lib/app/auth";
+import { myStudentIds } from "@/lib/app/access";
 import { getDb } from "@/lib/app/store";
 import { replyDoubt, requestAiExplanation, resolveDoubt } from "@/app/app/actions-doubts";
 import { fmtDateTime, initials, relTime } from "@/lib/app/format";
@@ -39,9 +40,15 @@ export default async function DoubtDetailPage({
   const doubt = db.doubts.find((d) => d.id === id);
   if (!doubt) notFound();
   if (user.role === "student" && doubt.studentId !== user.id) notFound();
+  if (user.role === "teacher" && !myStudentIds(db, user.id).includes(doubt.studentId)) {
+    notFound();
+  }
 
   const student = db.users.find((u) => u.id === doubt.studentId);
-  const teacher = db.users.find((u) => u.role === "teacher");
+  const teacherProfileRow = db.teachers.find((t) => t.id === student?.teacherId);
+  const teacher = teacherProfileRow
+    ? db.users.find((u) => u.id === teacherProfileRow.userId)
+    : db.users.find((u) => u.role === "teacher");
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
@@ -54,7 +61,7 @@ export default async function DoubtDetailPage({
 
       {created && (
         <div className="flex items-center gap-2 rounded-xl border border-[#22c55e]/25 bg-[#f0fdf4] px-4 py-3 text-sm text-[#15803d]">
-          <CheckCircle2 className="h-4 w-4" /> Doubt sent. Priya has been notified — the AI
+          <CheckCircle2 className="h-4 w-4" /> Doubt sent. Your mentor has been notified — the AI
           explanation below is a head start.
         </div>
       )}
@@ -158,7 +165,7 @@ export default async function DoubtDetailPage({
 
         {doubt.replies.length === 0 && (
           <div className="rounded-2xl border border-dashed border-[#e5e5e5] p-6 text-center text-xs text-[#999]">
-            No replies yet. Priya has been notified and usually replies within a few hours.
+            No replies yet. Your mentor has been notified and usually replies within a few hours.
           </div>
         )}
 
@@ -184,10 +191,10 @@ export default async function DoubtDetailPage({
                     !isTeacher && !isAi && "bg-gradient-to-br from-[#f15a29] to-[#ff9a6c]",
                   )}
                 >
-                  {isTeacher ? initials(teacher?.name ?? "Priya Menon") : isAi ? "AI" : initials(student?.name ?? "You")}
+                  {isTeacher ? initials(teacher?.name ?? "Teacher") : isAi ? "AI" : initials(student?.name ?? "You")}
                 </span>
                 <div className="text-[11px] font-bold text-[#2d2d2d]">
-                  {isTeacher ? teacher?.name ?? "Priya Menon" : isAi ? "Edzoro AI" : student?.name ?? "You"}
+                  {isTeacher ? teacher?.name ?? "Your mentor" : isAi ? "Edzoro AI" : student?.name ?? "You"}
                 </div>
                 {isTeacher && (
                   <span className="rounded-full bg-[#eef0ff] px-2 py-0.5 text-[9px] font-bold uppercase text-[#5b6cff]">

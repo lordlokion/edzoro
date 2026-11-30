@@ -87,7 +87,7 @@ export default async function MyTeacherPage() {
               href="/app/messages"
               className="inline-flex items-center gap-2 rounded-xl bg-[#f15a29] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#d94e22]"
             >
-              <MessageSquare className="h-3.5 w-3.5" /> Message Priya
+              <MessageSquare className="h-3.5 w-3.5" /> Message your mentor
             </Link>
             <Link
               href="/app/classes"

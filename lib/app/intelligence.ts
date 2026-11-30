@@ -7,6 +7,7 @@ import type {
   TestScore,
 } from "@/lib/app/types";
 import { daysUntil, fmtDateTime, fmtTime } from "@/lib/app/format";
+import { attemptTotal, awardedMark, paperMax } from "@/lib/app/tests";
 
 export type Insight = {
   tone: "good" | "warn" | "focus";
@@ -50,19 +51,143 @@ function mean(values: number[]) {
   return values.reduce((a, b) => a + b, 0) / values.length;
 }
 
+function istDay(iso: string) {
+  return new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
+/**
+ * Builds chapter mastery from graded papers and graded homework. A brand-new
+ * student has no rows here, which is the honest answer until they submit work.
+ */
+function deriveChapters(db: DB, studentId: string): ChapterProgress[] {
+  const rows = new Map<string, { earned: number; max: number; sessions: number; last: string }>();
+
+  const add = (chapter: string, earned: number, max: number, at: string) => {
+    if (!chapter || max <= 0) return;
+    const current = rows.get(chapter) ?? { earned: 0, max: 0, sessions: 0, last: at };
+    current.earned += earned;
+    current.max += max;
+    current.sessions += 1;
+    if (new Date(at).getTime() > new Date(current.last).getTime()) current.last = at;
+    rows.set(chapter, current);
+  };
+
+  for (const attempt of db.attempts) {
+    if (attempt.studentId !== studentId || attempt.status !== "graded") continue;
+    const paper = db.papers.find((p) => p.id === attempt.testId);
+    if (!paper) continue;
+    for (const question of paper.questions) {
+      add(
+        question.chapter,
+        awardedMark(question, attempt) ?? 0,
+        question.marks,
+        attempt.submittedAt ?? attempt.startedAt,
+      );
+    }
+  }
+
+  for (const hw of db.homework) {
+    if (hw.studentId !== studentId || hw.status !== "graded" || hw.score === undefined) continue;
+    add(hw.chapter, hw.score, hw.maxScore, hw.submittedAt ?? hw.assignedAt);
+  }
+
+  return [...rows.entries()]
+    .map(([chapter, row]) => ({
+      chapter,
+      mastery: Math.round((row.earned / row.max) * 100),
+      accuracy: Math.round((row.earned / row.max) * 100),
+      sessions: row.sessions,
+      lastPracticed: row.last,
+    }))
+    .sort((a, b) => a.chapter.localeCompare(b.chapter));
+}
+
+function deriveTests(db: DB, studentId: string): TestScore[] {
+  const rows: TestScore[] = [];
+  for (const attempt of db.attempts) {
+    if (attempt.studentId !== studentId || attempt.status !== "graded") continue;
+    const paper = db.papers.find((p) => p.id === attempt.testId);
+    if (!paper) continue;
+    rows.push({
+      id: attempt.id,
+      name: paper.title,
+      date: attempt.submittedAt ?? attempt.startedAt,
+      score: attemptTotal(paper, attempt),
+      max: paperMax(paper),
+      chapters: [...new Set(paper.questions.map((q) => q.chapter))],
+    });
+  }
+  return rows;
+}
+
+export function attendanceSummary(db: DB, studentId: string) {
+  const held = db.classes.filter(
+    (c) =>
+      c.studentId === studentId &&
+      (c.status === "completed" || c.status === "missed"),
+  );
+  if (!held.length) {
+    const stored = db.attendance[studentId];
+    return stored && stored.total ? stored : { present: 0, total: 0 };
+  }
+  return {
+    present: held.filter((c) => c.status === "completed").length,
+    total: held.length,
+  };
+}
+
+function deriveAttendance(db: DB, studentId: string) {
+  const summary = attendanceSummary(db, studentId);
+  return summary.total ? (summary.present / summary.total) * 100 : 0;
+}
+
+function deriveStreak(db: DB, studentId: string) {
+  const days = new Set<string>();
+  for (const attempt of db.attempts) {
+    if (attempt.studentId === studentId && attempt.status !== "in_progress") {
+      days.add(istDay(attempt.submittedAt ?? attempt.startedAt));
+    }
+  }
+  for (const hw of db.homework) {
+    if (hw.studentId === studentId && hw.submittedAt) days.add(istDay(hw.submittedAt));
+  }
+  for (const cls of db.classes) {
+    if (cls.studentId === studentId && cls.status === "completed") days.add(istDay(cls.startsAt));
+  }
+  if (!days.size) return 0;
+
+  const cursor = new Date();
+  const today = istDay(cursor.toISOString());
+  if (!days.has(today)) cursor.setDate(cursor.getDate() - 1);
+
+  let streak = 0;
+  for (let i = 0; i < 60; i += 1) {
+    const key = istDay(cursor.toISOString());
+    if (!days.has(key)) break;
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}
+
 export function buildIntelligence(db: DB, studentId: string): Intelligence {
-  const chapters = db.progress[studentId] ?? [];
-  const tests = [...(db.tests[studentId] ?? [])].sort(
+  const derivedChapters = deriveChapters(db, studentId);
+  const chapters = derivedChapters.length
+    ? derivedChapters
+    : (db.progress[studentId] ?? []);
+
+  const derivedTests = deriveTests(db, studentId);
+  const tests = (derivedTests.length ? derivedTests : (db.tests[studentId] ?? [])).sort(
     (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
   );
-  const attendanceRow = db.attendance[studentId] ?? { present: 0, total: 0 };
-  const attendance = attendanceRow.total
-    ? (attendanceRow.present / attendanceRow.total) * 100
-    : 0;
+  const attendance = deriveAttendance(db, studentId);
+  const hasAttendance = db.classes.some(
+    (c) => c.studentId === studentId && (c.status === "completed" || c.status === "missed"),
+  ) || Boolean(db.attendance[studentId]?.total);
 
   const homework = db.homework.filter((h) => h.studentId === studentId);
   const done = homework.filter((h) => h.status === "submitted" || h.status === "graded");
-  const homeworkRate = homework.length ? (done.length / homework.length) * 100 : 100;
+  const homeworkRate = homework.length ? (done.length / homework.length) * 100 : 0;
   const pendingHomework = homework
     .filter((h) => h.status === "pending" || h.status === "late")
     .sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime());
@@ -78,7 +203,7 @@ export function buildIntelligence(db: DB, studentId: string): Intelligence {
   const predicted = clamp(Math.round(readiness * 0.94 + 4), 40, 98);
 
   const sorted = [...chapters].sort((a, b) => b.mastery - a.mastery);
-  const strengths = sorted.slice(0, 2);
+  const strengths = sorted.filter((c) => c.mastery >= 75).slice(0, 2);
   const weakest = [...chapters].sort((a, b) => a.mastery - b.mastery).slice(0, 3);
 
   const focus: FocusItem[] = weakest.map((c) => {
@@ -97,9 +222,15 @@ export function buildIntelligence(db: DB, studentId: string): Intelligence {
     return { chapter: c.chapter, mastery: c.mastery, accuracy: c.accuracy, why, action };
   });
 
+  const now = Date.now();
   const nextClass =
     db.classes
-      .filter((c) => c.studentId === studentId && c.status === "upcoming")
+      .filter(
+        (c) =>
+          c.studentId === studentId &&
+          (c.status === "upcoming" || c.status === "rescheduled") &&
+          new Date(c.startsAt).getTime() + c.durationMins * 60_000 >= now,
+      )
       .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())[0] ?? null;
 
   const missed = db.classes.filter(
@@ -110,7 +241,10 @@ export function buildIntelligence(db: DB, studentId: string): Intelligence {
   if (focus[0]) {
     insights.push({
       tone: "focus",
-      title: `Focus chapter: ${focus[0].chapter}`,
+      title:
+        focus[0].mastery >= 90
+          ? `Keep ${focus[0].chapter} sharp`
+          : `Focus chapter: ${focus[0].chapter}`,
       body: `${Math.round(focus[0].mastery)}% mastery. ${focus[0].action}`,
     });
   }
@@ -135,24 +269,29 @@ export function buildIntelligence(db: DB, studentId: string): Intelligence {
       body: `“${pendingHomework[0].title}” is due ${days <= 0 ? "today" : `in ${days} day${days === 1 ? "" : "s"}`}.`,
     });
   }
-  if (attendance < 90) {
-    insights.push({
-      tone: "warn",
-      title: `Attendance at ${Math.round(attendance)}%`,
-      body: "Every missed class costs about two practice sessions to recover. Try not to skip two in a row.",
-    });
-  } else {
-    insights.push({
-      tone: "good",
-      title: `Attendance at ${Math.round(attendance)}%`,
-      body: "You have been showing up consistently — that is the single biggest predictor of improvement.",
-    });
+  if (hasAttendance) {
+    if (attendance < 90) {
+      insights.push({
+        tone: "warn",
+        title: `Attendance at ${Math.round(attendance)}%`,
+        body: "Every missed class costs about two practice sessions to recover. Try not to skip two in a row.",
+      });
+    } else {
+      insights.push({
+        tone: "good",
+        title: `Attendance at ${Math.round(attendance)}%`,
+        body: "You have been showing up consistently — that is the single biggest predictor of improvement.",
+      });
+    }
   }
   if (missed > 0) {
+    const missedClass = db.classes.find(
+      (c) => c.studentId === studentId && c.status === "missed",
+    );
     insights.push({
       tone: "warn",
-      title: "One class needs a catch-up",
-      body: "You missed Geometry — Angles in Triangles. Watch the recording, then ask Priya for a 10-minute recap.",
+      title: `${missed} class${missed === 1 ? "" : "es"} needs a catch-up`,
+      body: `${missedClass ? `${missedClass.title}. ` : ""}Watch the recording, then ask your mentor for a 10-minute recap.`,
     });
   }
   if (strengths[0]) {
@@ -175,7 +314,7 @@ export function buildIntelligence(db: DB, studentId: string): Intelligence {
   ];
 
   const bookmarked = db.recordings.filter((r) => r.studentId === studentId && r.bookmarked);
-  const streak = 6;
+  const streak = deriveStreak(db, studentId);
 
   return {
     readiness,
@@ -232,7 +371,7 @@ export function answerQuestion(question: string, intel: Intelligence, teacherNam
   }
 
   if (has(q, ["class", "next session", "when do i", "join"])) {
-    if (!intel.nextClass) return "You have no upcoming classes scheduled. Ask Priya to book your next slot.";
+    if (!intel.nextClass) return "You have no upcoming classes scheduled. Ask your mentor to book your next slot.";
     return [
       `Your next class is “${intel.nextClass.title}”.`,
       `📅 ${fmtDateTime(intel.nextClass.startsAt)} (${intel.nextClass.durationMins} min)`,

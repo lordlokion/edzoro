@@ -4,17 +4,22 @@ import {
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
+  FilePlus2,
   HelpCircle,
   MessageSquare,
+  Plus,
   Users,
   Video,
 } from "lucide-react";
 import { requireUser } from "@/lib/app/auth";
 import { getDb } from "@/lib/app/store";
 import { gradeHomework } from "@/app/app/actions";
+import { myStudentIds, teacherProfile } from "@/lib/app/access";
+import { buildIntelligence } from "@/lib/app/intelligence";
 import { fmtDateTime, initials, relTime } from "@/lib/app/format";
 import { autoScore, paperMax, writtenPending } from "@/lib/app/tests";
 import { MasteryBar } from "@/components/app/ui";
+import { threadIdFor } from "@/lib/app/types";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -29,15 +34,29 @@ export default async function TeacherConsolePage({
   const { graded, gradedTest } = await searchParams;
   const db = await getDb();
 
-  const students = db.users.filter((u) => u.role === "student");
+  const profile = teacherProfile(db, user.id);
+  const ids = new Set(myStudentIds(db, user.id));
+  const students = db.users.filter((u) => ids.has(u.id));
+  const now = Date.now();
   const upcoming = db.classes
-    .filter((c) => c.status === "upcoming")
+    .filter(
+      (c) =>
+        c.teacherId === profile?.id &&
+        (c.status === "upcoming" || c.status === "rescheduled") &&
+        new Date(c.startsAt).getTime() + c.durationMins * 60_000 >= now,
+    )
     .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
-  const queue = db.homework.filter((h) => h.status === "submitted");
-  const pendingTests = db.attempts.filter((a) => a.status === "submitted");
-  const openDoubts = db.doubts.filter((d) => d.status !== "resolved");
+  const queue = db.homework.filter(
+    (h) => ids.has(h.studentId) && (h.status === "submitted" || h.status === "late"),
+  );
+  const pendingTests = db.attempts.filter(
+    (a) => ids.has(a.studentId) && a.status === "submitted",
+  );
+  const openDoubts = db.doubts.filter(
+    (d) => ids.has(d.studentId) && d.status !== "resolved",
+  );
   const recentGraded = db.homework
-    .filter((h) => h.status === "graded")
+    .filter((h) => ids.has(h.studentId) && h.status === "graded")
     .sort((a, b) => new Date(b.submittedAt ?? b.assignedAt).getTime() - new Date(a.submittedAt ?? a.assignedAt).getTime())
     .slice(0, 2);
 
@@ -57,6 +76,34 @@ export default async function TeacherConsolePage({
           {user.name} · Math mentor
         </div>
       </header>
+
+      <div className="flex flex-wrap gap-2">
+        <Link
+          href="/app/teacher-console/papers/new"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#f15a29] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#d94e22]"
+        >
+          <FilePlus2 className="h-3.5 w-3.5" /> New question paper
+        </Link>
+        <Link
+          href="/app/teacher-console/classes"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[#ececec] bg-white px-3.5 py-2 text-xs font-bold text-[#555] hover:border-[#f15a29]/40 hover:text-[#f15a29]"
+        >
+          <CalendarDays className="h-3.5 w-3.5" /> Schedule a class
+        </Link>
+        <Link
+          href="/app/teacher-console/homework"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[#ececec] bg-white px-3.5 py-2 text-xs font-bold text-[#555] hover:border-[#f15a29]/40 hover:text-[#f15a29]"
+        >
+          <Plus className="h-3.5 w-3.5" /> Assign homework
+        </Link>
+      </div>
+
+      {students.length === 0 && (
+        <div className="rounded-xl border border-[#ffedd5] bg-[#fffbeb] px-4 py-3 text-sm text-[#b45309]">
+          No students are assigned to you yet. The Edzoro admin assigns students from
+          Platform Control; they will appear here automatically.
+        </div>
+      )}
 
       {graded && (
         <div className="flex items-center gap-2 rounded-xl border border-[#22c55e]/25 bg-[#f0fdf4] px-4 py-3 text-sm text-[#15803d]">
@@ -142,12 +189,9 @@ export default async function TeacherConsolePage({
             <h2 className="text-sm font-bold text-[#2d2d2d]">Students</h2>
             <div className="mt-3 space-y-2">
               {students.map((s) => {
-                const chapters = db.progress[s.id] ?? [];
-                const mastery = chapters.length
-                  ? Math.round(chapters.reduce((a, b) => a + b.mastery, 0) / chapters.length)
-                  : 0;
-                const att = db.attendance[s.id];
-                const weakest = [...chapters].sort((a, b) => a.mastery - b.mastery)[0];
+                const intel = buildIntelligence(db, s.id);
+                const mastery = Math.round(intel.avgMastery);
+                const weakest = intel.focus[0];
                 return (
                   <div key={s.id} className="rounded-xl border border-[#f1f1f1] p-3">
                     <div className="flex flex-wrap items-center gap-3">
@@ -159,15 +203,15 @@ export default async function TeacherConsolePage({
                           {s.name} <span className="font-normal text-[#999]">· Grade {s.grade}</span>
                         </div>
                         <div className="text-[10px] text-[#999]">
-                          Attendance {att ? Math.round((att.present / att.total) * 100) : 0}% ·
-                          Needs work: {weakest?.chapter ?? "—"}
+                          Attendance {Math.round(intel.attendance)}% · Needs work:{" "}
+                          {weakest?.chapter ?? "—"}
                         </div>
                       </div>
                       <div className="w-32">
                         <MasteryBar chapter="Mastery" mastery={mastery} compact />
                       </div>
                       <Link
-                        href="/app/messages"
+                        href={`/app/messages?thread=${threadIdFor(s.id, user.id)}`}
                         className="inline-flex items-center gap-1 rounded-lg border border-[#ececec] px-2.5 py-1.5 text-[10px] font-bold text-[#555] hover:border-[#f15a29]/40 hover:text-[#f15a29]"
                       >
                         <MessageSquare className="h-3 w-3" /> Message

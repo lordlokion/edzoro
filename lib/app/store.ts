@@ -1,13 +1,16 @@
 import { promises as fs } from "fs";
 import path from "path";
 import { seed } from "@/lib/app/seed";
-import type { DB, NotificationKind } from "@/lib/app/types";
+import { initState, postgresEnabled, readState, writeState, withStateLock } from "@/lib/app/db";
+import type { DB, NotificationKind, Teacher } from "@/lib/app/types";
+import { STUDENT_ID, TEACHER_ID, TEACHER_USER_ID } from "@/lib/app/types";
 
 const DATA_DIR = process.env.EDZORO_DATA_DIR || path.join(process.cwd(), "data");
 const DB_FILE = path.join(DATA_DIR, "edzoro-app.json");
 
 let cache: DB | null = null;
 let loading: Promise<DB> | null = null;
+let writeQueue: Promise<unknown> = Promise.resolve();
 
 async function persist(db: DB) {
   await fs.mkdir(DATA_DIR, { recursive: true });
@@ -18,6 +21,13 @@ async function persist(db: DB) {
 
 /** Loads the app database, seeding a realistic demo cohort on first run. */
 export async function getDb(): Promise<DB> {
+  if (postgresEnabled()) {
+    const raw = await readState();
+    if (raw) return migrate(raw as DB);
+    const stored = await initState(seed());
+    return migrate(stored as DB);
+  }
+
   if (cache) return cache;
   if (loading) return loading;
 
@@ -47,12 +57,73 @@ function migrate(db: DB): DB {
   let base: DB | null = null;
   const defaults = () => (base ??= seed());
 
+  if (!Array.isArray(db.users)) db.users = defaults().users;
+  if (!Array.isArray(db.teachers)) db.teachers = defaults().teachers;
+  if (!Array.isArray(db.classes)) db.classes = defaults().classes;
+  if (!Array.isArray(db.recordings)) db.recordings = defaults().recordings;
+  if (!Array.isArray(db.homework)) db.homework = defaults().homework;
+  if (!db.progress || typeof db.progress !== "object") db.progress = defaults().progress;
+  if (!db.tests || typeof db.tests !== "object") db.tests = defaults().tests;
+  if (!db.reports || typeof db.reports !== "object") db.reports = defaults().reports;
+  if (!Array.isArray(db.messages)) db.messages = defaults().messages;
+  if (!Array.isArray(db.schedule)) db.schedule = defaults().schedule;
+  if (!Array.isArray(db.notifications)) db.notifications = [];
+  if (!Array.isArray(db.prefs)) db.prefs = defaults().prefs;
   if (!Array.isArray(db.papers)) db.papers = defaults().papers;
   if (!Array.isArray(db.attempts)) db.attempts = defaults().attempts;
   if (!Array.isArray(db.doubts)) db.doubts = defaults().doubts;
   if (!Array.isArray(db.resources)) db.resources = defaults().resources;
-  if (!Array.isArray(db.prefs)) db.prefs = defaults().prefs;
-  if (!Array.isArray(db.notifications)) db.notifications = [];
+  if (!db.attendance || typeof db.attendance !== "object") db.attendance = defaults().attendance;
+
+  // Every account created before roles/status existed is an active account.
+  db.users = db.users.map((u) => ({ ...u, status: u.status ?? "active" }));
+
+  // Add the admin account to volumes created before the admin console shipped.
+  if (!db.users.some((u) => u.role === "admin")) {
+    const admin = defaults().users.find((u) => u.role === "admin");
+    if (admin) db.users.push(admin);
+  }
+
+  // Teacher accounts always need a public profile.
+  for (const user of db.users.filter((u) => u.role === "teacher")) {
+    if (!db.teachers.some((t) => t.userId === user.id)) {
+      const profile: Teacher = {
+        id: `tch_${user.id}`,
+        userId: user.id,
+        name: user.name,
+        headline: "Mathematics mentor",
+        bio: "Edzoro mathematics mentor.",
+        rating: 5,
+        reviews: 0,
+        years: 1,
+        specialties: ["Mathematics"],
+        availability: [],
+      };
+      db.teachers.push(profile);
+    }
+  }
+
+  // Keep the seeded demo student linked to the seeded mentor.
+  const demoStudent = db.users.find((u) => u.id === STUDENT_ID);
+  if (demoStudent && !demoStudent.teacherId) demoStudent.teacherId = TEACHER_ID;
+
+  // Papers authored before assignments existed belong to the demo cohort.
+  db.papers = db.papers.map((p) => ({
+    ...p,
+    createdBy: p.createdBy ?? TEACHER_USER_ID,
+    assignedTo: p.assignedTo ?? [STUDENT_ID],
+    maxAttempts: p.maxAttempts ?? 3,
+  }));
+
+  db.classes = db.classes.map((c) => ({
+    ...c,
+    createdBy: c.createdBy ?? TEACHER_USER_ID,
+  }));
+
+  // Thread ids now include the student and teacher user ids.
+  db.messages = db.messages.map((m) =>
+    m.threadId === "thr_aarav_priya" ? { ...m, threadId: "thr_stu_aarav_usr_priya" } : m,
+  );
 
   db.notifications = db.notifications.map((n) => {
     if (n.title) return n;
@@ -80,14 +151,33 @@ function kindFromHref(href?: string): NotificationKind {
 
 /** Mutates the database and writes it back atomically. */
 export async function updateDb<T>(fn: (db: DB) => T | Promise<T>): Promise<T> {
-  const db = await getDb();
-  const result = await fn(db);
-  await persist(db);
-  return result;
+  if (postgresEnabled()) {
+    return withStateLock(async (raw) => {
+      const db = raw ? migrate(raw as DB) : seed();
+      const result = await fn(db);
+      return { state: db, result };
+    });
+  }
+
+  const run = writeQueue.then(async () => {
+    const db = await getDb();
+    const result = await fn(db);
+    await persist(db);
+    return result;
+  });
+  writeQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
 }
 
-/** For local resets: removes the stored file so the next read reseeds. */
+/** For local resets: removes the stored document so the next read reseeds. */
 export async function resetDb() {
   cache = null;
+  if (postgresEnabled()) {
+    await writeState(seed());
+    return;
+  }
   await fs.rm(DB_FILE, { force: true });
 }

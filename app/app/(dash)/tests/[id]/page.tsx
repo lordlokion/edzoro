@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { requireUser } from "@/lib/app/auth";
 import { getDb } from "@/lib/app/store";
+import { paperAssignedTo, paperAvailability } from "@/lib/app/access";
 import { startTest } from "@/app/app/actions-tests";
 import { fmtDateTime } from "@/lib/app/format";
 import {
@@ -31,13 +32,16 @@ export default async function TestDetailPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   const user = await requireUser("student");
   const db = await getDb();
-  const paper = db.papers.find((p) => p.id === id && p.published);
+  const paper = db.papers.find(
+    (p) => p.id === id && p.published && paperAssignedTo(p, user.id),
+  );
   if (!paper) notFound();
 
   const attempts = db.attempts
     .filter((a) => a.testId === paper.id && a.studentId === user.id)
     .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
   const inProgress = attempts.find((a) => a.status === "in_progress");
+  const availability = paperAvailability(paper, db.attempts, user.id);
 
   const byType = (["mcq", "short", "descriptive"] as const).map((type) => ({
     type,
@@ -84,6 +88,22 @@ export default async function TestDetailPage({ params }: { params: Promise<{ id:
             <FileText className="h-3.5 w-3.5 text-[#f15a29]" /> {chapters.length} chapter
             {chapters.length === 1 ? "" : "s"}
           </span>
+          {paper.opensAt && (
+            <span className="flex items-center gap-1.5 rounded-full bg-[#faf9f9] px-3 py-1">
+              Opens {fmtDateTime(paper.opensAt)}
+            </span>
+          )}
+          {paper.dueAt && (
+            <span className="flex items-center gap-1.5 rounded-full bg-[#faf9f9] px-3 py-1">
+              Due {fmtDateTime(paper.dueAt)}
+            </span>
+          )}
+          {paper.maxAttempts && (
+            <span className="flex items-center gap-1.5 rounded-full bg-[#faf9f9] px-3 py-1">
+              {Math.max(0, paper.maxAttempts - attempts.filter((a) => a.status !== "in_progress").length)} attempt
+              {paper.maxAttempts === 1 ? "" : "s"} left
+            </span>
+          )}
         </div>
       </header>
 
@@ -128,7 +148,7 @@ export default async function TestDetailPage({ params }: { params: Promise<{ id:
             </div>
             <ul className="mt-3 space-y-2 text-[11px] leading-relaxed text-[#777]">
               <li>• The timer starts as soon as you open the paper and submits automatically at 0:00.</li>
-              <li>• Multiple-choice answers are marked instantly; written answers are graded by Priya.</li>
+              <li>• Multiple-choice answers are marked instantly; written answers are graded by your mentor.</li>
               <li>• You can move between questions freely — the palette shows the whole paper.</li>
               <li>• One attempt runs at a time. Retakes are allowed after a result.</li>
             </ul>
@@ -140,7 +160,7 @@ export default async function TestDetailPage({ params }: { params: Promise<{ id:
               >
                 <PlayCircle className="h-4 w-4" /> Resume your test
               </Link>
-            ) : (
+            ) : availability.open ? (
               <form action={startTest} className="mt-4">
                 <input type="hidden" name="testId" value={paper.id} />
                 <button
@@ -151,6 +171,14 @@ export default async function TestDetailPage({ params }: { params: Promise<{ id:
                   {attempts.length ? "Start a new attempt" : "Start test"}
                 </button>
               </form>
+            ) : (
+              <div className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#faf9f9] px-4 py-2.5 text-xs font-bold text-[#999]">
+                {availability.reason === "opens"
+                  ? `Opens ${paper.opensAt ? fmtDateTime(paper.opensAt) : "soon"}`
+                  : availability.reason === "attempts"
+                    ? "No attempts left"
+                    : "This paper is closed"}
+              </div>
             )}
           </div>
 

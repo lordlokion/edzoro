@@ -126,8 +126,8 @@ export function explainDoubt(chapter: string, topic: string, text: string): stri
     `Watch out: ${note.mistake}`,
     "",
     text.trim().length > 0
-      ? `Apply that to your question — start by writing what is given, then take one step at a time. If you get stuck after the first two steps, send it to Priya with your working and she will pick it up from there.`
-      : `Try the first step on paper, then send it to Priya with your working and she will pick it up from there.`,
+      ? `Apply that to your question — start by writing what is given, then take one step at a time. If you get stuck after the first two steps, send it to your mentor with your working and they will pick it up from there.`
+      : `Try the first step on paper, then send it to your mentor with your working and they will pick it up from there.`,
     "",
     "This is an automated first explanation from the Edzoro chapter library — your teacher's reply is the final word.",
   ].join("\n");

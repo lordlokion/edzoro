@@ -1,7 +1,7 @@
 import { Award, CalendarCheck, Sparkles, Target, TrendingUp } from "lucide-react";
 import { requireUser } from "@/lib/app/auth";
 import { getDb } from "@/lib/app/store";
-import { buildIntelligence } from "@/lib/app/intelligence";
+import { attendanceSummary, buildIntelligence } from "@/lib/app/intelligence";
 import { MasteryBar, Ring, StatCard } from "@/components/app/ui";
 import ScoreChart from "@/components/app/ScoreChart";
 import { fmtDate } from "@/lib/app/format";
@@ -14,7 +14,7 @@ export default async function ProgressPage() {
   const db = await getDb();
   const intel = buildIntelligence(db, user.id);
   const reports = db.reports[user.id] ?? [];
-  const attendance = db.attendance[user.id] ?? { present: 0, total: 0 };
+  const attendance = attendanceSummary(db, user.id);
 
   const chapters = [...intel.chapters].sort((a, b) => b.mastery - a.mastery);
 

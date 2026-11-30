@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Camera,
   ClipboardList,
+  ExternalLink,
   MessageSquare,
   Mic,
   PhoneOff,
@@ -11,6 +12,7 @@ import {
   Wifi,
 } from "lucide-react";
 import { requireUser } from "@/lib/app/auth";
+import { teacherProfile } from "@/lib/app/access";
 import { getDb } from "@/lib/app/store";
 import { fmtDateTime, initials } from "@/lib/app/format";
 
@@ -24,6 +26,10 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
   const cls = db.classes.find((c) => c.id === id);
   if (!cls) notFound();
   if (user.role === "student" && cls.studentId !== user.id) notFound();
+  if (user.role === "teacher") {
+    const profile = teacherProfile(db, user.id);
+    if (!profile || cls.teacherId !== profile.id) notFound();
+  }
 
   const teacher = db.teachers.find((t) => t.id === cls.teacherId);
   const student = db.users.find((u) => u.id === cls.studentId);
@@ -42,6 +48,16 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#dc2626]" /> Live room
           </span>
           <span className="text-[11px] text-[#999]">{fmtDateTime(cls.startsAt)}</span>
+          {cls.joinUrl?.startsWith("http") && (
+            <a
+              href={cls.joinUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg bg-[#f15a29] px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-[#d94e22]"
+            >
+              <ExternalLink className="h-3 w-3" /> Open meeting link
+            </a>
+          )}
         </div>
       </div>
 

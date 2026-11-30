@@ -6,23 +6,83 @@ import { authenticate, endSession, getSessionUser, requireUser, startSession } f
 import { updateDb } from "@/lib/app/store";
 import { buildIntelligence, answerQuestion } from "@/lib/app/intelligence";
 import { getDb } from "@/lib/app/store";
-import { notify } from "@/lib/app/notify";
-import { STUDENT_ID, TEACHER_USER_ID, type Message } from "@/lib/app/types";
+import { hashPassword } from "@/lib/app/password";
+import {
+  homeFor,
+  myStudentIds,
+  teacherUserForProfile,
+  teacherUserIdForStudent,
+} from "@/lib/app/access";
+import { notify, notifyAdmins, notifyStudentTeacher } from "@/lib/app/notify";
+import { parseIstDateTime } from "@/lib/app/format";
+import { parseThreadId, threadIdFor, type Message, type User } from "@/lib/app/types";
 
 export async function loginAction(formData: FormData) {
   const email = String(formData.get("email") || "");
   const password = String(formData.get("password") || "");
   const user = await authenticate(email, password);
   if (!user) {
-    redirect("/app/login?error=1");
+    redirect("/app/login?error=invalid");
   }
+  const status = user.status ?? "active";
+  if (status === "pending") redirect("/app/login?error=pending");
+  if (status === "rejected") redirect("/app/login?error=rejected");
   await startSession(user);
-  redirect(user.role === "teacher" ? "/app/teacher-console" : "/app/dashboard");
+  redirect(homeFor(user.role));
 }
 
 export async function logoutAction() {
   await endSession();
   redirect("/app/login");
+}
+
+function newUserId() {
+  return `usr_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export async function signupAction(formData: FormData) {
+  const name = String(formData.get("name") || "").trim();
+  const email = String(formData.get("email") || "").trim().toLowerCase();
+  const password = String(formData.get("password") || "");
+  const grade = Number(formData.get("grade") || 7);
+
+  if (!name || !email || !email.includes("@") || password.length < 6) {
+    redirect("/app/signup?error=details");
+  }
+
+  const created = await updateDb((db) => {
+    if (db.users.some((u) => u.email.toLowerCase() === email)) return false;
+
+    const tones = [
+      "from-[#f15a29] to-[#ff9a6c]",
+      "from-[#5b6cff] to-[#8b9bff]",
+      "from-[#0d9488] to-[#5eead4]",
+      "from-[#7c3aed] to-[#c4b5fd]",
+      "from-[#b45309] to-[#fbbf24]",
+    ];
+    const user: User = {
+      id: newUserId(),
+      role: "student",
+      name,
+      email,
+      passwordHash: hashPassword(password),
+      grade: Number.isFinite(grade) ? Math.min(10, Math.max(1, Math.round(grade))) : 7,
+      status: "pending",
+      avatarTone: tones[Math.floor(Math.random() * tones.length)],
+      joined: new Date().toISOString(),
+    };
+    db.users.push(user);
+    notifyAdmins(db, {
+      kind: "class",
+      title: `New student signup — ${name}`,
+      body: `Grade ${user.grade} · waiting for approval and a teacher assignment.`,
+      href: "/app/admin",
+    });
+    return true;
+  });
+
+  if (!created) redirect("/app/signup?error=exists");
+  redirect("/app/login?signup=1");
 }
 
 export async function requestReschedule(formData: FormData) {
@@ -37,19 +97,61 @@ export async function requestReschedule(formData: FormData) {
     if (!cls) return;
     cls.reschedule = {
       status: "pending",
-      requestedFor: new Date(requestedFor).toISOString(),
+      requestedFor: parseIstDateTime(requestedFor).toISOString(),
       reason,
     };
-    notify(db, {
-      userId: TEACHER_USER_ID,
-      kind: "reschedule",
-      title: `${user.name} requested a reschedule`,
-      body: cls.title,
-      href: "/app/classes",
-    });
+    const teacherUserId = teacherUserForProfile(db, cls.teacherId)?.id;
+    if (teacherUserId) {
+      notify(db, {
+        userId: teacherUserId,
+        kind: "reschedule",
+        title: `${user.name} requested a reschedule`,
+        body: cls.title,
+        href: "/app/classes",
+      });
+    }
   });
   revalidatePath("/app/classes");
   revalidatePath("/app/schedule");
+}
+
+export async function resolveReschedule(formData: FormData) {
+  const user = await requireUser("teacher");
+  const classId = String(formData.get("classId") || "");
+  const decision = String(formData.get("decision") || "");
+  if (!classId || !["approve", "decline"].includes(decision)) return;
+
+  await updateDb((db) => {
+    const cls = db.classes.find((c) => c.id === classId);
+    if (!cls || !cls.reschedule) return;
+    const profile = db.teachers.find((t) => t.userId === user.id);
+    if (!profile || cls.teacherId !== profile.id) return;
+
+    if (decision === "approve") {
+      cls.reschedule.status = "approved";
+      cls.startsAt = cls.reschedule.requestedFor;
+      cls.status = "rescheduled";
+    } else {
+      cls.reschedule.status = "declined";
+    }
+
+    notify(db, {
+      userId: cls.studentId,
+      kind: "reschedule",
+      title:
+        decision === "approve"
+          ? `Class rescheduled — ${cls.title}`
+          : `Reschedule declined — ${cls.title}`,
+      body:
+        decision === "approve"
+          ? "Your teacher approved the new time. Check Live Classes."
+          : "Your teacher could not move this class. Message them to find another slot.",
+      href: "/app/classes",
+    });
+  });
+
+  revalidatePath("/app/classes");
+  revalidatePath("/app/teacher-console");
 }
 
 export async function toggleBookmark(formData: FormData) {
@@ -75,8 +177,7 @@ export async function submitHomework(formData: FormData) {
     hw.answers = { ...hw.answers, ...answers };
     hw.status = new Date(hw.dueAt).getTime() < Date.now() ? "late" : "submitted";
     hw.submittedAt = new Date().toISOString();
-    notify(db, {
-      userId: TEACHER_USER_ID,
+    notifyStudentTeacher(db, user.id, {
       kind: "homework",
       title: `${user.name} submitted ${hw.title}`,
       body: `${hw.questions.length} answers are ready to review.`,
@@ -92,9 +193,26 @@ export async function sendMessage(formData: FormData) {
   const user = await getSessionUser();
   if (!user) redirect("/app/login");
   const text = String(formData.get("text") || "").trim();
-  const threadId = String(formData.get("threadId") || "thr_aarav_priya");
+  const submittedThread = String(formData.get("threadId") || "");
   if (!text) return;
+
   await updateDb((db) => {
+    let threadId = submittedThread;
+    let recipientId: string | undefined;
+
+    if (user.role === "student") {
+      const teacherUserId = teacherUserIdForStudent(db, user.id);
+      if (!teacherUserId) return;
+      threadId = threadIdFor(user.id, teacherUserId);
+      recipientId = teacherUserId;
+    } else if (user.role === "teacher") {
+      const parsed = parseThreadId(submittedThread);
+      if (!parsed || !myStudentIds(db, user.id).includes(parsed.studentId)) return;
+      recipientId = parsed.studentId;
+    } else {
+      return;
+    }
+
     const msg: Message = {
       id: `msg_${Date.now()}`,
       threadId,
@@ -104,24 +222,35 @@ export async function sendMessage(formData: FormData) {
       read: false,
     };
     db.messages.push(msg);
-    notify(db, {
-      userId: user.role === "teacher" ? STUDENT_ID : TEACHER_USER_ID,
-      kind: "message",
-      title: `New message from ${user.name}`,
-      body: text.length > 90 ? `${text.slice(0, 90)}…` : text,
-      href: "/app/messages",
-    });
+
+    if (recipientId) {
+      notify(db, {
+        userId: recipientId,
+        kind: "message",
+        title: `New message from ${user.name}`,
+        body: text.length > 90 ? `${text.slice(0, 90)}…` : text,
+        href: "/app/messages",
+      });
+    }
   });
   revalidatePath("/app/messages");
   revalidatePath("/app/teacher");
 }
 
-export async function markThreadRead() {
+export async function markThreadRead(formData: FormData) {
   const user = await getSessionUser();
   if (!user) redirect("/app/login");
+  const threadId = String(formData.get("threadId") || "");
+  if (!threadId) return;
+  const parsed = parseThreadId(threadId);
+  if (!parsed) return;
+
   await updateDb((db) => {
+    if (user.role === "student" && parsed.studentId !== user.id) return;
+    if (user.role === "teacher" && !myStudentIds(db, user.id).includes(parsed.studentId)) return;
+    const incoming = user.role === "teacher" ? "student" : "teacher";
     db.messages
-      .filter((m) => m.from !== (user.role === "teacher" ? "teacher" : "student"))
+      .filter((m) => m.threadId === threadId && m.from === incoming)
       .forEach((m) => {
         m.read = true;
       });
@@ -130,13 +259,14 @@ export async function markThreadRead() {
 }
 
 export async function gradeHomework(formData: FormData) {
-  await requireUser("teacher");
+  const teacher = await requireUser("teacher");
   const homeworkId = String(formData.get("homeworkId") || "");
   const score = Number(formData.get("score") || 0);
   const feedback = String(formData.get("feedback") || "").trim();
   await updateDb((db) => {
     const hw = db.homework.find((h) => h.id === homeworkId);
     if (!hw) return;
+    if (!myStudentIds(db, teacher.id).includes(hw.studentId)) return;
     hw.status = "graded";
     hw.score = Math.max(0, Math.min(hw.maxScore, Math.round(score)));
     hw.feedback = feedback || "Good effort — keep practising.";

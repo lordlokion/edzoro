@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { requireUser } from "@/lib/app/auth";
 import { getDb } from "@/lib/app/store";
-import { buildIntelligence } from "@/lib/app/intelligence";
+import { attendanceSummary, buildIntelligence } from "@/lib/app/intelligence";
 import { fmtDateTime, fmtTime, initials, relTime } from "@/lib/app/format";
 import { MasteryBar, Ring, StatCard } from "@/components/app/ui";
 import { cn } from "@/lib/utils";
@@ -26,6 +26,7 @@ export default async function DashboardPage() {
 
   const db = await getDb();
   const intel = buildIntelligence(db, user.id);
+  const attendance = attendanceSummary(db, user.id);
   const teacher = db.teachers.find((t) => t.id === user.teacherId);
   const recordings = db.recordings.filter((r) => r.studentId === user.id).slice(0, 3);
   const homework = db.homework
@@ -74,12 +75,23 @@ export default async function DashboardPage() {
               )}
             </div>
             <div className="flex flex-col gap-2">
-              <Link
-                href={intel.nextClass ? `/app/classes/${intel.nextClass.id}/room` : "/app/classes"}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#f15a29] px-5 py-2.5 text-sm font-bold text-white shadow-[0_3px_0_0_#d94e22] transition-all hover:translate-y-[1px] hover:shadow-[0_2px_0_0_#d94e22]"
-              >
-                Join class <ArrowRight className="h-4 w-4" />
-              </Link>
+              {intel.nextClass?.joinUrl?.startsWith("http") ? (
+                <a
+                  href={intel.nextClass.joinUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#f15a29] px-5 py-2.5 text-sm font-bold text-white shadow-[0_3px_0_0_#d94e22] transition-all hover:translate-y-[1px] hover:shadow-[0_2px_0_0_#d94e22]"
+                >
+                  Join meeting <ArrowRight className="h-4 w-4" />
+                </a>
+              ) : (
+                <Link
+                  href={intel.nextClass ? `/app/classes/${intel.nextClass.id}/room` : "/app/classes"}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#f15a29] px-5 py-2.5 text-sm font-bold text-white shadow-[0_3px_0_0_#d94e22] transition-all hover:translate-y-[1px] hover:shadow-[0_2px_0_0_#d94e22]"
+                >
+                  Join class <ArrowRight className="h-4 w-4" />
+                </Link>
+              )}
               <Link
                 href="/app/classes"
                 className="text-center text-[11px] font-semibold text-[#777] hover:text-[#f15a29]"
@@ -121,7 +133,7 @@ export default async function DashboardPage() {
         <StatCard
           label="Attendance"
           value={`${Math.round(intel.attendance)}%`}
-          hint={`${db.attendance[user.id]?.present ?? 0}/${db.attendance[user.id]?.total ?? 0} classes`}
+          hint={`${attendance.present}/${attendance.total} classes`}
           icon={<CalendarDays className="h-4 w-4 text-[#bbb]" />}
         />
         <StatCard

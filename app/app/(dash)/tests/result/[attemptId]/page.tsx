@@ -11,6 +11,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { requireUser } from "@/lib/app/auth";
+import { paperAvailability } from "@/lib/app/access";
 import { getDb } from "@/lib/app/store";
 import { startTest } from "@/app/app/actions-tests";
 import { fmtDateTime } from "@/lib/app/format";
@@ -57,6 +58,18 @@ export default async function TestResultPage({
   const pending = writtenPending(paper, attempt);
   const chapters = chapterBreakdown(paper, attempt);
   const time = timeTakenMins(attempt);
+  const classAttempts = db.attempts.filter(
+    (a) => a.testId === paper.id && a.status === "graded",
+  );
+  const availability = paperAvailability(paper, db.attempts, user.id);
+  const classAverage = classAttempts.length
+    ? Math.round(
+        classAttempts.reduce(
+          (sum, a) => sum + (attemptTotal(paper, a) / paperMax(paper)) * 100,
+          0,
+        ) / classAttempts.length,
+      )
+    : null;
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -70,7 +83,7 @@ export default async function TestResultPage({
       {submitted && (
         <div className="flex items-center gap-2 rounded-xl border border-[#22c55e]/25 bg-[#f0fdf4] px-4 py-3 text-sm text-[#15803d]">
           <CheckCircle2 className="h-4 w-4" /> Test submitted. Objective answers are already
-          marked{pending > 0 ? "; the written answers are with Priya." : "."}
+          marked{pending > 0 ? "; the written answers are with your mentor." : "."}
         </div>
       )}
 
@@ -108,8 +121,19 @@ export default async function TestResultPage({
           {[
             { label: "Objective", value: `${autoScore(paper, attempt)}/${objectiveMax(paper)}` },
             { label: "Written", value: `${total - autoScore(paper, attempt)}/${writtenMax(paper)}` },
-            { label: "Class average", value: `${paper.classAverage}%` },
-            { label: "Your position", value: pct >= paper.classAverage ? "Above average" : "Below average" },
+            {
+              label: "Class average",
+              value: classAverage === null ? "—" : `${classAverage}%`,
+            },
+            {
+              label: "Your position",
+              value:
+                classAverage === null
+                  ? "First result"
+                  : pct >= classAverage
+                    ? "Above average"
+                    : "Below average",
+            },
           ].map((s) => (
             <div key={s.label} className="rounded-xl bg-[#faf9f9] p-3">
               <div className="text-[10px] font-semibold uppercase tracking-wide text-[#999]">
@@ -124,8 +148,8 @@ export default async function TestResultPage({
       {pending > 0 && (
         <div className="rounded-2xl border border-[#eef0ff] bg-[#f7f8ff] p-4 text-sm text-[#5b6cff]">
           <strong className="font-bold">Waiting on {pending} written answer{pending === 1 ? "" : "s"}.</strong>{" "}
-          Priya will add marks and feedback; this page updates automatically. Your objective score
-          is final.
+          Your mentor will add marks and feedback; this page updates automatically. Your objective
+          score is final.
         </div>
       )}
 
@@ -251,15 +275,21 @@ export default async function TestResultPage({
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Back to tests
         </Link>
-        <form action={startTest}>
-          <input type="hidden" name="testId" value={paper.id} />
-          <button
-            type="submit"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#2d2d2d] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#1f1f1f]"
-          >
-            <RotateCcw className="h-3.5 w-3.5" /> Retake this test
-          </button>
-        </form>
+        {availability.open ? (
+          <form action={startTest}>
+            <input type="hidden" name="testId" value={paper.id} />
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#2d2d2d] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#1f1f1f]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> Retake this test
+            </button>
+          </form>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#faf9f9] px-4 py-2.5 text-xs font-bold text-[#999]">
+            {availability.reason === "attempts" ? "No attempts left" : "Paper closed"}
+          </span>
+        )}
       </div>
     </div>
   );

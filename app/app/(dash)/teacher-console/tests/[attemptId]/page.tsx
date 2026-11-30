@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Clock, Send, XCircle } from "lucide-react";
 import { requireUser } from "@/lib/app/auth";
+import { myStudentIds } from "@/lib/app/access";
 import { getDb } from "@/lib/app/store";
 import { gradeTestAttempt } from "@/app/app/actions-tests";
 import { fmtDateTime } from "@/lib/app/format";
@@ -25,11 +26,12 @@ export default async function GradeTestPage({
   params: Promise<{ attemptId: string }>;
 }) {
   const { attemptId } = await params;
-  await requireUser("teacher");
+  const teacher = await requireUser("teacher");
   const db = await getDb();
 
   const attempt = db.attempts.find((a) => a.id === attemptId);
   if (!attempt) notFound();
+  if (!myStudentIds(db, teacher.id).includes(attempt.studentId)) notFound();
   const paper = db.papers.find((p) => p.id === attempt.testId);
   const student = db.users.find((u) => u.id === attempt.studentId);
   if (!paper || !student) notFound();

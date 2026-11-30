@@ -131,7 +131,7 @@ export default async function IntelligencePage() {
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#fff5f2]">
                 <Zap className="h-4 w-4 text-[#f15a29]" />
               </span>
-              <h2 className="text-sm font-bold text-[#2d2d2d]">Fix these first</h2>
+              <h2 className="text-sm font-bold text-[#2d2d2d]">Your next best moves</h2>
             </div>
             <span className="text-[10px] font-semibold uppercase tracking-wide text-[#999]">
               highest impact

@@ -1,4 +1,5 @@
 import type { DB, NotificationKind } from "@/lib/app/types";
+import { teacherUserIdForStudent } from "@/lib/app/access";
 
 let counter = 0;
 
@@ -20,6 +21,26 @@ export function notify(
     read: false,
     ...input,
   });
+}
+
+type NotifyInput = {
+  kind: NotificationKind;
+  title: string;
+  body?: string;
+  href?: string;
+};
+
+/** Sends a notification to every admin account. Call inside `updateDb`. */
+export function notifyAdmins(db: DB, input: NotifyInput) {
+  for (const admin of db.users.filter((u) => u.role === "admin")) {
+    notify(db, { ...input, userId: admin.id });
+  }
+}
+
+/** Sends a notification to the teacher currently assigned to a student. */
+export function notifyStudentTeacher(db: DB, studentId: string, input: NotifyInput) {
+  const teacherUserId = teacherUserIdForStudent(db, studentId);
+  if (teacherUserId) notify(db, { ...input, userId: teacherUserId });
 }
 
 export function unreadCount(db: DB, userId: string): number {

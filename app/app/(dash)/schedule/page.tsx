@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Bell, CalendarDays, Clock, Video } from "lucide-react";
 import { requireUser } from "@/lib/app/auth";
 import { getDb } from "@/lib/app/store";
+import { teacherProfile } from "@/lib/app/access";
 import { fmtDateTime, fmtTime } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 
@@ -12,7 +14,9 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export default async function SchedulePage() {
   const user = await requireUser();
+  if (user.role === "admin") redirect("/app/admin");
   const db = await getDb();
+  const profile = teacherProfile(db, user.id);
 
   const now = new Date();
   const dow = now.getDay();
@@ -39,10 +43,15 @@ export default async function SchedulePage() {
 
   const classes =
     user.role === "teacher"
-      ? db.classes
+      ? db.classes.filter((c) => c.teacherId === profile?.id)
       : db.classes.filter((c) => c.studentId === user.id);
+  const nowMs = Date.now();
   const upcoming = classes
-    .filter((c) => c.status === "upcoming")
+    .filter(
+      (c) =>
+        (c.status === "upcoming" || c.status === "rescheduled") &&
+        new Date(c.startsAt).getTime() + c.durationMins * 60_000 >= nowMs,
+    )
     .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
 
   return (

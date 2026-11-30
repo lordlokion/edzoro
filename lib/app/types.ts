@@ -1,4 +1,6 @@
-export type Role = "student" | "teacher";
+export type Role = "student" | "teacher" | "admin";
+
+export type UserStatus = "active" | "pending" | "rejected";
 
 export type User = {
   id: string;
@@ -7,7 +9,10 @@ export type User = {
   email: string;
   passwordHash: string;
   grade?: number;
+  /** Teacher profile id (db.teachers[].id) for students. */
   teacherId?: string;
+  /** Undefined on legacy rows is treated as active. */
+  status?: UserStatus;
   avatarTone: string;
   joined: string;
 };
@@ -33,8 +38,10 @@ export type ClassSession = {
   chapter: string;
   startsAt: string;
   durationMins: number;
-  status: "upcoming" | "completed" | "missed" | "rescheduled";
+  status: "upcoming" | "completed" | "missed" | "cancelled" | "rescheduled";
   joinUrl: string;
+  /** Teacher user id that scheduled the session (legacy rows omit it). */
+  createdBy?: string;
   topicNote?: string;
   reschedule?: {
     status: "pending" | "approved" | "declined";
@@ -184,6 +191,15 @@ export type TestPaper = {
   /** Seeded class benchmark used in the result analysis. */
   classAverage: number;
   published: boolean;
+  /** Teacher user id that authored the paper; "system" for seeded papers. */
+  createdBy?: string;
+  /** Student user ids this paper is assigned to. */
+  assignedTo?: string[];
+  /** Assignment window (ISO). Empty means always open. */
+  opensAt?: string;
+  dueAt?: string;
+  /** Defaults to unlimited when omitted. */
+  maxAttempts?: number;
 };
 
 export type TestAttempt = {
@@ -267,4 +283,20 @@ export type DB = {
 export const STUDENT_ID = "stu_aarav";
 export const TEACHER_USER_ID = "usr_priya";
 export const TEACHER_ID = "tch_priya";
-export const THREAD_ID = "thr_aarav_priya";
+export const THREAD_ID = "thr_stu_aarav_usr_priya";
+
+/** Canonical direct-message thread between one student and one teacher user. */
+export function threadIdFor(studentId: string, teacherUserId: string) {
+  return `thr_${studentId}_${teacherUserId}`;
+}
+
+export function parseThreadId(threadId: string): { studentId: string; teacherUserId: string } | null {
+  if (!threadId.startsWith("thr_")) return null;
+  const rest = threadId.slice(4);
+  const marker = rest.indexOf("_usr_");
+  if (marker === -1) return null;
+  return {
+    studentId: rest.slice(0, marker),
+    teacherUserId: `usr_${rest.slice(marker + 5)}`,
+  };
+}

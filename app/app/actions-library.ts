@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/app/auth";
 import { updateDb } from "@/lib/app/store";
+import { myStudentIds } from "@/lib/app/access";
 import { notify } from "@/lib/app/notify";
 import { saveUpload } from "@/lib/app/uploads";
-import { STUDENT_ID, type ResourceKind } from "@/lib/app/types";
+import type { ResourceKind } from "@/lib/app/types";
 
 const KINDS: ResourceKind[] = ["formula", "notes", "questions", "worksheet", "pdf"];
 
@@ -57,13 +58,15 @@ export async function uploadResource(formData: FormData) {
       bookmarkedBy: [],
     };
     db.resources.unshift(resource);
-    notify(db, {
-      userId: STUDENT_ID,
-      kind: "resource",
-      title: `New resource: ${title}`,
-      body: `${chapter} · ${kind}`,
-      href: `/app/library/${resource.id}`,
-    });
+    for (const studentId of myStudentIds(db, user.id)) {
+      notify(db, {
+        userId: studentId,
+        kind: "resource",
+        title: `New resource: ${title}`,
+        body: `${chapter} · ${kind}`,
+        href: `/app/library/${resource.id}`,
+      });
+    }
     return resource.id;
   });
 

@@ -71,7 +71,7 @@ export default async function DoubtsPage({
         <p className="mt-1 text-sm text-[#777]">
           {user.role === "teacher"
             ? "Every doubt from your students, with an AI first-pass explanation already attached."
-            : "Stuck on a question? Ask here with a photo of your working. You get an instant explanation, then Priya replies."}
+            : "Stuck on a question? Ask here with a photo of your working. You get an instant explanation, then your mentor replies."}
         </p>
       </header>
 
@@ -160,7 +160,7 @@ export default async function DoubtsPage({
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#f7f8ff] px-3 py-2.5">
               <div className="flex items-center gap-1.5 text-[11px] text-[#5b6cff]">
                 <Sparkles className="h-3.5 w-3.5" /> Edzoro AI adds a step-by-step explanation
-                before Priya replies.
+                before your mentor replies.
               </div>
               <button
                 type="submit"

@@ -38,7 +38,7 @@ export default async function HomeworkDetailPage({
 
       {submitted && (
         <div className="flex items-center gap-2 rounded-xl border border-[#22c55e]/25 bg-[#f0fdf4] px-4 py-3 text-sm text-[#15803d]">
-          <CheckCircle2 className="h-4 w-4" /> Submitted! Priya will grade it and you
+          <CheckCircle2 className="h-4 w-4" /> Submitted! Your mentor will grade it and you
           will get a notification.
         </div>
       )}
