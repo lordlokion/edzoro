@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { requireUser } from "@/lib/app/auth";
 import { getDb } from "@/lib/app/store";
+import { resourceVisible } from "@/lib/app/resources";
 import { toggleResourceBookmark } from "@/app/app/actions-library";
 import { fmtDate } from "@/lib/app/format";
 import type { ResourceKind } from "@/lib/app/types";
@@ -47,11 +48,16 @@ export default async function ResourcePage({
   const db = await getDb();
 
   const resource = db.resources.find((r) => r.id === id);
-  if (!resource) notFound();
+  if (!resource || !resourceVisible(db, user, resource)) notFound();
 
   const saved = resource.bookmarkedBy.includes(user.id);
   const related = db.resources
-    .filter((r) => r.chapter === resource.chapter && r.id !== resource.id)
+    .filter(
+      (r) =>
+        r.chapter === resource.chapter &&
+        r.id !== resource.id &&
+        resourceVisible(db, user, r),
+    )
     .slice(0, 3);
   const isPdf = resource.fileName?.toLowerCase().endsWith(".pdf") || resource.kind === "pdf";
 
@@ -66,16 +72,21 @@ export default async function ResourcePage({
 
       {uploaded && (
         <div className="rounded-xl border border-[#22c55e]/25 bg-[#f0fdf4] px-4 py-3 text-sm text-[#15803d]">
-          Resource published. Aarav has been notified.
+          Resource published. Students in {resource.grade ? `Grade ${resource.grade}` : "all classes"} have been notified.
         </div>
       )}
 
       <header className="rounded-2xl border border-[#ececec] bg-white p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <span className={cn("rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide", KIND_STYLE[resource.kind])}>
-              {KIND_LABEL[resource.kind]}
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className={cn("rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide", KIND_STYLE[resource.kind])}>
+                {KIND_LABEL[resource.kind]}
+              </span>
+              <span className="rounded-full bg-[#2d2d2d] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white">
+                Grade {resource.grade ?? "All"}
+              </span>
+            </div>
             <h1 className="mt-2 text-xl font-bold text-[#2d2d2d]">{resource.title}</h1>
             <p className="mt-1 max-w-2xl text-sm leading-relaxed text-[#777]">{resource.description}</p>
             <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#999]">
@@ -93,7 +104,15 @@ export default async function ResourcePage({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {user.role === "admin" && (
+              <Link
+                href={`/app/admin/library?edit=${resource.id}`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#ececec] px-3 py-2 text-xs font-bold text-[#666] hover:border-[#f15a29]/40 hover:text-[#f15a29]"
+              >
+                Edit resource
+              </Link>
+            )}
             {user.role === "student" && (
               <form action={toggleResourceBookmark}>
                 <input type="hidden" name="resourceId" value={resource.id} />

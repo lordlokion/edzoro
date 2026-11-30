@@ -12,6 +12,7 @@ import {
   TEACHER_USER_ID,
   THREAD_ID,
   type DB,
+  type ScheduleSlot,
 } from "@/lib/app/types";
 
 const now = new Date();
@@ -456,16 +457,18 @@ export function seed(): DB {
         read: false,
       },
     ],
-    schedule: [
-      { id: "slot_1", day: "Mon", start: "5:00 PM", end: "5:45 PM", kind: "class", label: "Linear Equations" },
-      { id: "slot_2", day: "Mon", start: "6:00 PM", end: "7:00 PM", kind: "available", label: "Doubt window" },
-      { id: "slot_3", day: "Tue", start: "6:00 PM", end: "7:00 PM", kind: "available", label: "Practice slot" },
-      { id: "slot_4", day: "Wed", start: "5:00 PM", end: "5:45 PM", kind: "class", label: "Ratio & Proportion" },
-      { id: "slot_5", day: "Thu", start: "5:30 PM", end: "6:30 PM", kind: "available", label: "Homework help" },
-      { id: "slot_6", day: "Fri", start: "5:00 PM", end: "5:45 PM", kind: "class", label: "Weekly revision" },
-      { id: "slot_7", day: "Sat", start: "11:00 AM", end: "12:00 PM", kind: "class", label: "Doubt session" },
-      { id: "slot_8", day: "Sun", start: "10:00 AM", end: "11:00 AM", kind: "blocked", label: "Rest day" },
-    ],
+    schedule: (
+      [
+        { id: "slot_1", day: "Mon", start: "5:00 PM", end: "5:45 PM", kind: "class", label: "Linear Equations" },
+        { id: "slot_2", day: "Mon", start: "6:00 PM", end: "7:00 PM", kind: "available", label: "Doubt window" },
+        { id: "slot_3", day: "Tue", start: "6:00 PM", end: "7:00 PM", kind: "available", label: "Practice slot" },
+        { id: "slot_4", day: "Wed", start: "5:00 PM", end: "5:45 PM", kind: "class", label: "Ratio & Proportion" },
+        { id: "slot_5", day: "Thu", start: "5:30 PM", end: "6:30 PM", kind: "available", label: "Homework help" },
+        { id: "slot_6", day: "Fri", start: "5:00 PM", end: "5:45 PM", kind: "class", label: "Weekly revision" },
+        { id: "slot_7", day: "Sat", start: "11:00 AM", end: "12:00 PM", kind: "class", label: "Doubt session" },
+        { id: "slot_8", day: "Sun", start: "10:00 AM", end: "11:00 AM", kind: "blocked", label: "Rest day" },
+      ] satisfies ScheduleSlot[]
+    ).map((slot) => ({ ...slot, studentId: STUDENT_ID })),
     ...seedNotificationData(at),
     papers: seedPapers().map((paper) => ({
       ...paper,
@@ -475,7 +478,11 @@ export function seed(): DB {
     })),
     attempts: seedAttempts(at),
     doubts: seedDoubts(at),
-    resources: seedResources(at),
+    resources: seedResources(at).map((resource) => ({
+      ...resource,
+      grade: 7,
+      uploadedById: TEACHER_USER_ID,
+    })),
     attendance: { [STUDENT_ID]: { present: 23, total: 25 } },
     authTokens: [],
   };

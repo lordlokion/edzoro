@@ -139,6 +139,8 @@ export type Message = {
 
 export type ScheduleSlot = {
   id: string;
+  /** Student this weekly slot belongs to. Legacy rows are backfilled to the demo student. */
+  studentId?: string;
   day: string;
   start: string;
   end: string;
@@ -264,6 +266,8 @@ export type Resource = {
   id: string;
   title: string;
   kind: ResourceKind;
+  /** Class/grade this resource belongs to. Omit for an all-class resource. */
+  grade?: number;
   chapter: string;
   description: string;
   /** Plain-text body rendered in the reader (and downloadable as .txt). */
@@ -273,6 +277,7 @@ export type Resource = {
   fileName?: string;
   sizeLabel?: string;
   uploadedBy: string;
+  uploadedById?: string;
   uploadedAt: string;
   bookmarkedBy: string[];
 };

@@ -1,4 +1,6 @@
+import { getSessionUser } from "@/lib/app/auth";
 import { getDb } from "@/lib/app/store";
+import { resourceVisible } from "@/lib/app/resources";
 
 export const dynamic = "force-dynamic";
 
@@ -15,9 +17,14 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
+  const user = await getSessionUser();
+  if (!user) return new Response("Unauthorized", { status: 401 });
+
   const db = await getDb();
   const resource = db.resources.find((r) => r.id === id);
-  if (!resource) return new Response("Not found", { status: 404 });
+  if (!resource || !resourceVisible(db, user, resource)) {
+    return new Response("Not found", { status: 404 });
+  }
 
   if (resource.fileUrl) {
     return new Response(null, {

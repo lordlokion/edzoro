@@ -8,7 +8,17 @@ import { hashPassword } from "@/lib/app/password";
 import { notify } from "@/lib/app/notify";
 import { createAuthToken, pruneAuthTokens, tokenIssuedWithin } from "@/lib/app/tokens";
 import { emailPreviewEnabled, sendVerificationEmail } from "@/lib/app/email";
-import { parseThreadId, type Teacher, type User } from "@/lib/app/types";
+import { saveUpload } from "@/lib/app/uploads";
+import {
+  parseThreadId,
+  type ResourceKind,
+  type Teacher,
+  type User,
+} from "@/lib/app/types";
+
+const RESOURCE_KINDS: ResourceKind[] = ["formula", "notes", "questions", "worksheet", "pdf"];
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const SLOT_KINDS = ["class", "available", "blocked"] as const;
 
 function newId(prefix: string) {
   return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -25,6 +35,13 @@ function cleanText(value: FormDataEntryValue | null) {
 function safeGrade(value: FormDataEntryValue | null) {
   const grade = Number(value || 7);
   return Number.isFinite(grade) ? Math.min(10, Math.max(1, Math.round(grade))) : 7;
+}
+
+function requiredGrade(value: FormDataEntryValue | null) {
+  const grade = Number(value || 0);
+  return Number.isFinite(grade) && grade >= 1 && grade <= 10
+    ? Math.round(grade)
+    : 0;
 }
 
 const tones = [
@@ -435,7 +452,9 @@ export async function deleteUserAction(formData: FormData) {
         (c) => c.teacherId !== profile?.id && c.createdBy !== user.id,
       );
       db.teachers = db.teachers.filter((t) => t.id !== profile?.id);
-      db.resources = db.resources.filter((r) => r.uploadedBy !== user.id);
+      db.resources = db.resources.filter(
+        (r) => r.uploadedById !== user.id && r.uploadedBy !== user.name,
+      );
       db.messages = db.messages.filter(
         (m) => parseThreadId(m.threadId)?.teacherUserId !== user.id,
       );
@@ -448,6 +467,7 @@ export async function deleteUserAction(formData: FormData) {
       db.homework = db.homework.filter((h) => h.studentId !== user.id);
       db.attempts = db.attempts.filter((a) => a.studentId !== user.id);
       db.doubts = db.doubts.filter((d) => d.studentId !== user.id);
+      db.schedule = db.schedule.filter((s) => s.studentId !== user.id);
       db.papers = db.papers.map((p) => ({
         ...p,
         assignedTo: p.assignedTo?.filter((id) => id !== user.id),
@@ -479,4 +499,185 @@ export async function deleteUserAction(formData: FormData) {
 
   revalidatePath("/app/admin");
   redirect("/app/admin?deleted=1");
+}
+
+/* --------------------------------------------------------------- library */
+
+export async function saveAdminResourceAction(formData: FormData) {
+  const admin = await requireUser("admin");
+  const resourceId = cleanText(formData.get("resourceId"));
+  const title = cleanText(formData.get("title"));
+  const chapter = cleanText(formData.get("chapter"));
+  const description = cleanText(formData.get("description"));
+  const content = cleanText(formData.get("content"));
+  const rawKind = cleanText(formData.get("kind")) as ResourceKind;
+  const kind = RESOURCE_KINDS.includes(rawKind) ? rawKind : "notes";
+  const grade = requiredGrade(formData.get("grade"));
+
+  if (!title || !chapter || !grade) {
+    redirect("/app/admin/library?error=details");
+  }
+
+  const upload = await saveUpload(formData.get("file") as File | null);
+  if (upload && !upload.ok) {
+    redirect(`/app/admin/library?error=${encodeURIComponent(upload.error)}`);
+  }
+
+  const result = await updateDb((db) => {
+    if (resourceId) {
+      const resource = db.resources.find((r) => r.id === resourceId);
+      if (!resource) return "missing" as const;
+      resource.title = title;
+      resource.kind = kind;
+      resource.grade = grade;
+      resource.chapter = chapter;
+      resource.description = description || `Grade ${grade} resource`;
+      resource.content = content || undefined;
+      if (upload && upload.ok) {
+        resource.fileUrl = upload.url;
+        resource.fileName = upload.fileName;
+        resource.sizeLabel = upload.sizeLabel;
+      } else if (content) {
+        resource.sizeLabel = "Text resource";
+      }
+      return "updated" as const;
+    }
+
+    const resource = {
+      id: newId("res"),
+      title,
+      kind,
+      grade,
+      chapter,
+      description: description || `Grade ${grade} resource`,
+      content: content || undefined,
+      fileUrl: upload && upload.ok ? upload.url : undefined,
+      fileName: upload && upload.ok ? upload.fileName : undefined,
+      sizeLabel: upload && upload.ok ? upload.sizeLabel : content ? "Text resource" : undefined,
+      uploadedBy: admin.name,
+      uploadedById: admin.id,
+      uploadedAt: new Date().toISOString(),
+      bookmarkedBy: [],
+    };
+    db.resources.unshift(resource);
+
+    for (const student of db.users) {
+      if (student.role !== "student" || student.grade !== grade) continue;
+      if ((student.status ?? "active") !== "active") continue;
+      notify(db, {
+        userId: student.id,
+        kind: "resource",
+        title: `New Grade ${grade} resource: ${title}`,
+        body: `${chapter} · ${kind}`,
+        href: `/app/library/${resource.id}`,
+      });
+    }
+    return "created" as const;
+  });
+
+  revalidatePath("/app/library");
+  revalidatePath("/app/admin/library");
+  if (resourceId) revalidatePath(`/app/library/${resourceId}`);
+  if (result === "missing") redirect("/app/admin/library?error=missing");
+  redirect(`/app/admin/library?saved=${result}&grade=${grade}`);
+}
+
+export async function deleteResourceAction(formData: FormData) {
+  await requireUser("admin");
+  const resourceId = cleanText(formData.get("resourceId"));
+
+  const grade = await updateDb((db) => {
+    const resource = db.resources.find((r) => r.id === resourceId);
+    if (!resource) return null;
+    db.resources = db.resources.filter((r) => r.id !== resourceId);
+    db.notifications = db.notifications.filter(
+      (n) => n.href !== `/app/library/${resourceId}`,
+    );
+    return resource.grade ?? null;
+  });
+
+  revalidatePath("/app/library");
+  revalidatePath("/app/admin/library");
+  if (resourceId) revalidatePath(`/app/library/${resourceId}`);
+  redirect(
+    `/app/admin/library?deleted=1${typeof grade === "number" ? `&grade=${grade}` : ""}`,
+  );
+}
+
+/* -------------------------------------------------------------- schedule */
+
+export async function addScheduleSlotAction(formData: FormData) {
+  await requireUser("admin");
+  const studentId = cleanText(formData.get("studentId"));
+  const day = cleanText(formData.get("day"));
+  const start = cleanText(formData.get("start"));
+  const end = cleanText(formData.get("end"));
+  const rawKind = cleanText(formData.get("kind"));
+  const kind = SLOT_KINDS.includes(rawKind as (typeof SLOT_KINDS)[number])
+    ? (rawKind as (typeof SLOT_KINDS)[number])
+    : "available";
+  const label = cleanText(formData.get("label"));
+
+  if (!studentId || !DAYS.includes(day) || !start || !end) {
+    redirect(
+      studentId
+        ? `/app/admin/users/${studentId}?scheduleError=details`
+        : "/app/admin?error=details",
+    );
+  }
+
+  const result = await updateDb((db) => {
+    const student = db.users.find((u) => u.id === studentId && u.role === "student");
+    if (!student) return "missing" as const;
+
+    db.schedule.push({
+      id: newId("slot"),
+      studentId,
+      day,
+      start,
+      end,
+      kind,
+      label: label || undefined,
+    });
+    notify(db, {
+      userId: studentId,
+      kind: "class",
+      title: "Weekly schedule updated",
+      body: `${day} · ${start}–${end}${label ? ` · ${label}` : ""}`,
+      href: "/app/schedule",
+    });
+    return "ok" as const;
+  });
+
+  revalidatePath("/app/schedule");
+  revalidatePath(`/app/admin/users/${studentId}`);
+  if (result !== "ok") {
+    redirect(`/app/admin/users/${studentId}?scheduleError=details`);
+  }
+  redirect(`/app/admin/users/${studentId}?schedule=1`);
+}
+
+export async function deleteScheduleSlotAction(formData: FormData) {
+  await requireUser("admin");
+  const studentId = cleanText(formData.get("studentId"));
+  const slotId = cleanText(formData.get("slotId"));
+
+  await updateDb((db) => {
+    const slot = db.schedule.find(
+      (s) => s.id === slotId && s.studentId === studentId,
+    );
+    if (!slot) return;
+    db.schedule = db.schedule.filter((s) => s.id !== slotId);
+    notify(db, {
+      userId: studentId,
+      kind: "class",
+      title: "Weekly schedule updated",
+      body: "An admin removed a slot from your plan.",
+      href: "/app/schedule",
+    });
+  });
+
+  revalidatePath("/app/schedule");
+  revalidatePath(`/app/admin/users/${studentId}`);
+  redirect(`/app/admin/users/${studentId}?scheduleDeleted=1`);
 }

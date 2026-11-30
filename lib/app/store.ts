@@ -75,6 +75,24 @@ function migrate(db: DB): DB {
   if (!Array.isArray(db.resources)) db.resources = defaults().resources;
   if (!db.attendance || typeof db.attendance !== "object") db.attendance = defaults().attendance;
 
+  // Weekly schedules are per student. Rows from the old shared demo week belong
+  // to the seeded student; every other student stays empty until an admin
+  // assigns their plan.
+  db.schedule = db.schedule.map((slot) =>
+    slot.studentId ? slot : { ...slot, studentId: STUDENT_ID },
+  );
+
+  // Resources are class-based now. Legacy rows were the Grade 7 demo library,
+  // so keep them in Grade 7 instead of showing them to every class.
+  const teacherIdByName = new Map(
+    db.users.filter((u) => u.role === "teacher").map((u) => [u.name, u.id]),
+  );
+  db.resources = db.resources.map((resource) => ({
+    ...resource,
+    grade: resource.grade ?? 7,
+    uploadedById: resource.uploadedById ?? teacherIdByName.get(resource.uploadedBy),
+  }));
+
   // Schema upgrade: accounts created before email verification existed are
   // treated as already verified. New signups after this point stay unverified.
   if (!Array.isArray(db.authTokens)) {

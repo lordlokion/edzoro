@@ -200,7 +200,7 @@ export default async function LoginPage({
 
           <div className="my-6 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wide text-[#bbb]">
             <span className="h-px flex-1 bg-[#ececec]" />
-            Demo access
+            Try the student portal
             <span className="h-px flex-1 bg-[#ececec]" />
           </div>
 
@@ -215,34 +215,6 @@ export default async function LoginPage({
                 <span>
                   <span className="block text-sm font-semibold text-[#2d2d2d]">Student demo</span>
                   <span className="block text-[11px] text-[#999]">Aarav · Grade 7</span>
-                </span>
-                <ArrowRight className="h-4 w-4 text-[#f15a29]" />
-              </button>
-            </form>
-            <form action={loginAction}>
-              <input type="hidden" name="email" value="priya@edzoro.com" />
-              <input type="hidden" name="password" value="edzoro123" />
-              <button
-                type="submit"
-                className="flex w-full items-center justify-between rounded-xl border border-[#ececec] bg-white px-4 py-3 text-left transition-colors hover:border-[#f15a29]/40"
-              >
-                <span>
-                  <span className="block text-sm font-semibold text-[#2d2d2d]">Mentor demo</span>
-                  <span className="block text-[11px] text-[#999]">Priya · Math mentor</span>
-                </span>
-                <ArrowRight className="h-4 w-4 text-[#f15a29]" />
-              </button>
-            </form>
-            <form action={loginAction}>
-              <input type="hidden" name="email" value="admin@edzoro.com" />
-              <input type="hidden" name="password" value="edzoro123" />
-              <button
-                type="submit"
-                className="flex w-full items-center justify-between rounded-xl border border-[#ececec] bg-white px-4 py-3 text-left transition-colors hover:border-[#f15a29]/40"
-              >
-                <span>
-                  <span className="block text-sm font-semibold text-[#2d2d2d]">Admin demo</span>
-                  <span className="block text-[11px] text-[#999]">Approve students · assign mentors</span>
                 </span>
                 <ArrowRight className="h-4 w-4 text-[#f15a29]" />
               </button>

@@ -27,7 +27,8 @@ The marketing site and the learning portal ship as one Next.js app.
   `/app/homework`, `/app/tests`, `/app/doubts`, `/app/library`,
   `/app/notifications`, `/app/progress`, `/app/schedule`, `/app/intelligence`,
   `/app/messages`, plus the mentor console at `/app/teacher-console` (papers,
-  class scheduler, homework) and the admin console at `/app/admin`.
+  class scheduler, homework), the admin console at `/app/admin`, and the
+  class-wise resource manager at `/app/admin/library`.
 - **Tests & mocks**: teachers build MCQ and written papers, choose students,
   set an opening/due window and attempt limit. Students see only assigned papers;
   MCQs are marked instantly, written answers go to the mentor's grading sheet,
@@ -38,9 +39,16 @@ The marketing site and the learning portal ship as one Next.js app.
 - **Notification centre**: homework, class, test, message, reschedule,
   attendance, doubt and library updates, with mark-all-read and per-category
   preferences.
-- **Resource library**: chapter-wise formula sheets, revision notes, important
+- **Resource library**: class-wise formula sheets, revision notes, important
   questions and worksheets; search, chapter/type filters, bookmarks, in-app
-  reader and download. Mentors can publish text resources or upload PDFs/images.
+  reader and download. Admins publish resources per class from
+  `/app/admin/library`; students only see their own grade, and mentors only see
+  the grades on their roster. Mentors can also publish text resources or upload
+  PDFs/images for a class they teach.
+- **Weekly schedule**: each student's weekly class/practice/rest slots are
+  assigned by an admin from the student's account page
+  (`/app/admin/users/[id]`). The schedule page reads only that student's slots;
+  new students start empty until the admin adds a plan.
 - **Data**: Postgres when `DATABASE_URL` is set (the production compose stack
   runs a `postgres:16-alpine` service); otherwise a local JSON store at
   `EDZORO_DATA_DIR`. The portal document is one JSONB row guarded by a row lock,

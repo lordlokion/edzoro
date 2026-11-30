@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { requireUser } from "@/lib/app/auth";
 import { getDb } from "@/lib/app/store";
+import { assignedGradesForTeacher, resourceVisible } from "@/lib/app/resources";
 import { toggleResourceBookmark, uploadResource } from "@/app/app/actions-library";
 import { fmtDate } from "@/lib/app/format";
 import type { ResourceKind } from "@/lib/app/types";
@@ -56,7 +57,8 @@ export default async function LibraryPage({
   const db = await getDb();
 
   const query = (q ?? "").trim().toLowerCase();
-  const resources = db.resources
+  const visibleResources = db.resources.filter((r) => resourceVisible(db, user, r));
+  const resources = visibleResources
     .filter((r) => {
       if (query) {
         const haystack = `${r.title} ${r.description} ${r.chapter} ${r.content ?? ""}`.toLowerCase();
@@ -69,7 +71,12 @@ export default async function LibraryPage({
     })
     .sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime());
 
-  const bookmarkCount = db.resources.filter((r) => r.bookmarkedBy.includes(user.id)).length;
+  const bookmarkCount = visibleResources.filter((r) => r.bookmarkedBy.includes(user.id)).length;
+  const teacherGrades =
+    user.role === "teacher" ? assignedGradesForTeacher(db, user.id) : [];
+  const chapters = Array.from(
+    new Set([...CHAPTERS, ...visibleResources.map((r) => r.chapter)]),
+  ).sort((a, b) => a.localeCompare(b));
 
   const withQuery = (patch: Record<string, string | undefined>) => {
     const params = new URLSearchParams();
@@ -87,23 +94,34 @@ export default async function LibraryPage({
         <div>
           <h1 className="text-2xl font-bold text-[#2d2d2d]">Learning resource library</h1>
           <p className="mt-1 text-sm text-[#777]">
-            Chapter-wise notes, formula sheets, important questions and worksheets — searchable
-            and bookmarkable.
+            {user.role === "student"
+              ? `Grade ${user.grade ?? "—"} notes, formula sheets, important questions and worksheets — searchable and bookmarkable.`
+              : "Class-wise notes, formula sheets, important questions and worksheets — searchable and bookmarkable."}
           </p>
         </div>
-        {user.role === "student" && (
-          <Link
-            href={withQuery({ bookmarked: bookmarked === "1" ? undefined : "1" })}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors",
-              bookmarked === "1"
-                ? "border-[#f15a29] bg-[#fff5f2] text-[#f15a29]"
-                : "border-[#ececec] bg-white text-[#555] hover:border-[#f15a29]/40 hover:text-[#f15a29]",
-            )}
-          >
-            <Bookmark className="h-3.5 w-3.5" /> Bookmarks ({bookmarkCount})
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {user.role === "admin" && (
+            <Link
+              href="/app/admin/library"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#2d2d2d] bg-[#2d2d2d] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#1f1f1f]"
+            >
+              <Upload className="h-3.5 w-3.5" /> Manage class library
+            </Link>
+          )}
+          {user.role === "student" && (
+            <Link
+              href={withQuery({ bookmarked: bookmarked === "1" ? undefined : "1" })}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors",
+                bookmarked === "1"
+                  ? "border-[#f15a29] bg-[#fff5f2] text-[#f15a29]"
+                  : "border-[#ececec] bg-white text-[#555] hover:border-[#f15a29]/40 hover:text-[#f15a29]",
+              )}
+            >
+              <Bookmark className="h-3.5 w-3.5" /> Bookmarks ({bookmarkCount})
+            </Link>
+          )}
+        </div>
       </header>
 
       {error && (
@@ -112,7 +130,13 @@ export default async function LibraryPage({
         </div>
       )}
 
-      {user.role === "teacher" && (
+      {user.role === "teacher" && teacherGrades.length === 0 && (
+        <div className="rounded-xl border border-[#fde68a] bg-[#fffbeb] px-4 py-3 text-sm text-[#92400e]">
+          You need at least one assigned student before you can publish a class resource.
+        </div>
+      )}
+
+      {user.role === "teacher" && teacherGrades.length > 0 && (
         <details className="group rounded-2xl border border-[#ececec] bg-white">
           <summary className="flex cursor-pointer list-none items-center gap-3 p-5">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#fff5f2] text-[#f15a29]">
@@ -129,54 +153,72 @@ export default async function LibraryPage({
           </summary>
 
           <form action={uploadResource} className="space-y-3 border-t border-[#f1f1f1] p-5">
+            <div>
+              <label htmlFor="title" className="text-[11px] font-bold uppercase tracking-wide text-[#999]">
+                Title
+              </label>
+              <input
+                id="title"
+                name="title"
+                required
+                placeholder="e.g. Mensuration — Formula Sheet"
+                className="mt-1.5 w-full rounded-xl border border-[#e5e5e5] bg-[#fafafa] px-3 py-2.5 text-sm outline-none focus:border-[#f15a29] focus:bg-white"
+              />
+            </div>
+
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label htmlFor="title" className="text-[11px] font-bold uppercase tracking-wide text-[#999]">
-                  Title
+                <label htmlFor="grade" className="text-[11px] font-bold uppercase tracking-wide text-[#999]">
+                  Class
                 </label>
-                <input
-                  id="title"
-                  name="title"
+                <select
+                  id="grade"
+                  name="grade"
                   required
-                  placeholder="e.g. Mensuration — Formula Sheet"
                   className="mt-1.5 w-full rounded-xl border border-[#e5e5e5] bg-[#fafafa] px-3 py-2.5 text-sm outline-none focus:border-[#f15a29] focus:bg-white"
-                />
+                >
+                  {teacherGrades.map((grade) => (
+                    <option key={grade} value={grade}>
+                      Grade {grade}
+                    </option>
+                  ))}
+                </select>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="chapter" className="text-[11px] font-bold uppercase tracking-wide text-[#999]">
-                    Chapter
-                  </label>
-                  <select
-                    id="chapter"
-                    name="chapter"
-                    required
-                    className="mt-1.5 w-full rounded-xl border border-[#e5e5e5] bg-[#fafafa] px-3 py-2.5 text-sm outline-none focus:border-[#f15a29] focus:bg-white"
-                  >
-                    {CHAPTERS.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="kind" className="text-[11px] font-bold uppercase tracking-wide text-[#999]">
-                    Type
-                  </label>
-                  <select
-                    id="kind"
-                    name="kind"
-                    className="mt-1.5 w-full rounded-xl border border-[#e5e5e5] bg-[#fafafa] px-3 py-2.5 text-sm outline-none focus:border-[#f15a29] focus:bg-white"
-                  >
-                    {(Object.keys(KIND_LABEL) as ResourceKind[]).map((k) => (
-                      <option key={k} value={k}>
-                        {KIND_LABEL[k]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div>
+                <label htmlFor="kind" className="text-[11px] font-bold uppercase tracking-wide text-[#999]">
+                  Type
+                </label>
+                <select
+                  id="kind"
+                  name="kind"
+                  className="mt-1.5 w-full rounded-xl border border-[#e5e5e5] bg-[#fafafa] px-3 py-2.5 text-sm outline-none focus:border-[#f15a29] focus:bg-white"
+                >
+                  {(Object.keys(KIND_LABEL) as ResourceKind[]).map((k) => (
+                    <option key={k} value={k}>
+                      {KIND_LABEL[k]}
+                    </option>
+                  ))}
+                </select>
               </div>
+            </div>
+
+            <div>
+              <label htmlFor="chapter" className="text-[11px] font-bold uppercase tracking-wide text-[#999]">
+                Chapter
+              </label>
+              <input
+                id="chapter"
+                name="chapter"
+                required
+                list="teacher-resource-chapters"
+                placeholder="e.g. Mensuration"
+                className="mt-1.5 w-full rounded-xl border border-[#e5e5e5] bg-[#fafafa] px-3 py-2.5 text-sm outline-none focus:border-[#f15a29] focus:bg-white"
+              />
+              <datalist id="teacher-resource-chapters">
+                {chapters.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
             </div>
 
             <div>
@@ -253,7 +295,7 @@ export default async function LibraryPage({
             className="rounded-xl border border-[#ececec] bg-white px-3 py-2.5 text-xs font-semibold text-[#555] outline-none focus:border-[#f15a29]"
           >
             <option value="">All chapters</option>
-            {CHAPTERS.map((c) => (
+            {chapters.map((c) => (
               <option key={c} value={c}>
                 {c}
               </option>
@@ -305,9 +347,14 @@ export default async function LibraryPage({
               className="flex flex-col rounded-2xl border border-[#ececec] bg-white p-4 transition-colors hover:border-[#f15a29]/30"
             >
               <div className="flex items-start justify-between gap-2">
-                <span className={cn("rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide", KIND_STYLE[r.kind])}>
-                  {KIND_LABEL[r.kind]}
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className={cn("rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide", KIND_STYLE[r.kind])}>
+                    {KIND_LABEL[r.kind]}
+                  </span>
+                  <span className="rounded-full bg-[#2d2d2d] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white">
+                    Grade {r.grade ?? "All"}
+                  </span>
+                </div>
                 {user.role === "student" && (
                   <form action={toggleResourceBookmark}>
                     <input type="hidden" name="resourceId" value={r.id} />

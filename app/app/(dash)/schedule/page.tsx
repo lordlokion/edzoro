@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { Bell, CalendarDays, Clock, Video } from "lucide-react";
 import { requireUser } from "@/lib/app/auth";
 import { getDb } from "@/lib/app/store";
-import { teacherProfile } from "@/lib/app/access";
+import { myStudentIds, teacherProfile } from "@/lib/app/access";
 import { fmtDateTime, fmtTime } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 
@@ -45,6 +45,18 @@ export default async function SchedulePage() {
     user.role === "teacher"
       ? db.classes.filter((c) => c.teacherId === profile?.id)
       : db.classes.filter((c) => c.studentId === user.id);
+
+  // The weekly plan is assigned by the admin, per student. Mentors see the
+  // plans of the students on their roster, tagged with the student's name.
+  const planStudentIds =
+    user.role === "teacher"
+      ? new Set(myStudentIds(db, user.id))
+      : new Set([user.id]);
+  const weekSlots = db.schedule.filter(
+    (s) => s.studentId && planStudentIds.has(s.studentId),
+  );
+  const studentNames = new Map(db.users.map((u) => [u.id, u.name]));
+
   const nowMs = Date.now();
   const upcoming = classes
     .filter(
@@ -60,7 +72,9 @@ export default async function SchedulePage() {
         <div>
           <h1 className="text-2xl font-bold text-[#2d2d2d]">My schedule</h1>
           <p className="mt-1 text-sm text-[#777]">
-            Your week at a glance — classes, practice windows and rest. All times IST.
+            {user.role === "teacher"
+              ? "Your students' admin-assigned weekly plans, classes and practice windows. All times IST."
+              : "Your week at a glance — classes, practice windows and rest, assigned by the Edzoro admin. All times IST."}
           </p>
         </div>
         <Link
@@ -71,9 +85,19 @@ export default async function SchedulePage() {
         </Link>
       </header>
 
+      {weekSlots.length === 0 && (
+        <div className="rounded-xl border border-[#fde68a] bg-[#fffbeb] px-4 py-3 text-sm text-[#92400e]">
+          {user.role === "teacher"
+            ? "None of your students have a weekly plan yet. The Edzoro admin assigns these plans."
+            : "Your weekly plan has not been assigned yet. The Edzoro admin will add your class and practice windows."}
+        </div>
+      )}
+
       <div className="grid gap-2.5 md:grid-cols-7">
         {week.map((d) => {
-          const slots = db.schedule.filter((s) => s.day === d.day);
+          const slots = weekSlots
+            .filter((s) => s.day === d.day)
+            .sort((a, b) => a.start.localeCompare(b.start));
           return (
             <div
               key={d.day}
@@ -109,7 +133,17 @@ export default async function SchedulePage() {
                     >
                       {s.start}
                     </div>
-                    <div className="mt-0.5 text-[10px] leading-tight text-[#777]">{s.label}</div>
+                    <div className="mt-0.5 text-[10px] leading-tight text-[#777]">
+                      {s.label ??
+                        (s.kind === "class"
+                          ? "Class"
+                          : s.kind === "available"
+                            ? "Available"
+                            : "Blocked")}
+                      {user.role === "teacher" && s.studentId
+                        ? ` · ${studentNames.get(s.studentId) ?? "Student"}`
+                        : ""}
+                    </div>
                   </div>
                 ))}
                 {slots.length === 0 && (

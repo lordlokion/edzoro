@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/app/auth";
-import { updateDb } from "@/lib/app/store";
+import { getDb, updateDb } from "@/lib/app/store";
 import { myStudentIds } from "@/lib/app/access";
+import { assignedGradesForTeacher } from "@/lib/app/resources";
 import { notify } from "@/lib/app/notify";
 import { saveUpload } from "@/lib/app/uploads";
 import type { ResourceKind } from "@/lib/app/types";
@@ -34,8 +35,23 @@ export async function uploadResource(formData: FormData) {
   const content = String(formData.get("content") || "").trim();
   const rawKind = String(formData.get("kind") || "notes") as ResourceKind;
   const kind = KINDS.includes(rawKind) ? rawKind : "notes";
+  const rawGrade = Number(formData.get("grade") || 0);
+  const grade =
+    Number.isFinite(rawGrade) && rawGrade >= 1 && rawGrade <= 10
+      ? Math.round(rawGrade)
+      : 0;
 
-  if (!title || !chapter) redirect("/app/library?error=1");
+  if (!title || !chapter || !grade) redirect("/app/library?error=1");
+
+  const dbBefore = await getDb();
+  const allowedGrades = assignedGradesForTeacher(dbBefore, user.id);
+  if (!allowedGrades.includes(grade)) {
+    redirect(
+      `/app/library?error=${encodeURIComponent(
+        "Pick a class from your assigned roster before publishing.",
+      )}`,
+    );
+  }
 
   const upload = await saveUpload(formData.get("file") as File | null);
   if (upload && !upload.ok) {
@@ -47,22 +63,26 @@ export async function uploadResource(formData: FormData) {
       id: `res_${Date.now().toString(36)}`,
       title,
       kind,
+      grade,
       chapter,
-      description: description || "Added by your mentor.",
+      description: description || `Added by ${user.name} for Grade ${grade}.`,
       content: content || undefined,
       fileUrl: upload && upload.ok ? upload.url : undefined,
       fileName: upload && upload.ok ? upload.fileName : undefined,
       sizeLabel: upload && upload.ok ? upload.sizeLabel : content ? "Text resource" : undefined,
       uploadedBy: user.name,
+      uploadedById: user.id,
       uploadedAt: new Date().toISOString(),
       bookmarkedBy: [],
     };
     db.resources.unshift(resource);
     for (const studentId of myStudentIds(db, user.id)) {
+      const student = db.users.find((u) => u.id === studentId);
+      if (student?.grade !== grade) continue;
       notify(db, {
         userId: studentId,
         kind: "resource",
-        title: `New resource: ${title}`,
+        title: `New Grade ${grade} resource: ${title}`,
         body: `${chapter} · ${kind}`,
         href: `/app/library/${resource.id}`,
       });
@@ -71,5 +91,6 @@ export async function uploadResource(formData: FormData) {
   });
 
   revalidatePath("/app/library");
+  revalidatePath(`/app/library/${id}`);
   redirect(`/app/library/${id}?uploaded=1`);
 }

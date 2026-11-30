@@ -60,6 +60,7 @@ const teacherNav: NavItem[] = [
 
 const adminNav: NavItem[] = [
   { href: "/app/admin", label: "Platform Control", icon: ShieldCheck },
+  { href: "/app/admin/library", label: "Resource Library", icon: BookOpen },
   { href: "/app/notifications", label: "Notifications", icon: Bell },
 ];
 

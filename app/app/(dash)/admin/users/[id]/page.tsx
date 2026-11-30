@@ -20,6 +20,8 @@ import { requireUser } from "@/lib/app/auth";
 import { getDb } from "@/lib/app/store";
 import { buildIntelligence, attendanceSummary } from "@/lib/app/intelligence";
 import {
+  addScheduleSlotAction,
+  deleteScheduleSlotAction,
   deleteUserAction,
   resendUserVerificationAction,
   resetUserPasswordAction,
@@ -39,6 +41,7 @@ export const metadata = { title: "Admin · Account detail" };
 const inputClass =
   "w-full rounded-xl border border-[#e5e5e5] bg-[#fafafa] px-3 py-2 text-xs outline-none focus:border-[#f15a29] focus:bg-white";
 const labelClass = "mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[#999]";
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export default async function AdminUserPage({
   params,
@@ -53,6 +56,9 @@ export default async function AdminUserPage({
     verified?: string;
     resent?: string;
     preview?: string;
+    schedule?: string;
+    scheduleDeleted?: string;
+    scheduleError?: string;
     error?: string;
   }>;
 }) {
@@ -79,6 +85,16 @@ export default async function AdminUserPage({
       isStudent ? c.studentId === user.id : profile ? c.teacherId === profile.id : false,
     )
     .sort((a, b) => new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime());
+  const scheduleSlots = isStudent
+    ? db.schedule
+        .filter((s) => s.studentId === user.id)
+        .sort((a, b) => {
+          const dayA = DAYS.indexOf(a.day);
+          const dayB = DAYS.indexOf(b.day);
+          if (dayA !== dayB) return dayA - dayB;
+          return a.start.localeCompare(b.start);
+        })
+    : [];
   const homework = db.homework
     .filter((h) => isStudent && h.studentId === user.id)
     .sort((a, b) => new Date(b.assignedAt).getTime() - new Date(a.assignedAt).getTime());
@@ -130,7 +146,11 @@ export default async function AdminUserPage({
             ? "Email marked verified."
             : messages.resent === "1"
               ? "Verification email sent."
-              : null;
+              : messages.schedule
+                ? "Weekly schedule slot assigned and the student was notified."
+                : messages.scheduleDeleted
+                  ? "Weekly schedule slot removed."
+                  : null;
   const error =
     messages.error === "exists"
       ? "That email is already used by another account."
@@ -144,7 +164,9 @@ export default async function AdminUserPage({
             ? "The two passwords do not match."
             : messages.error
               ? "That action could not be completed."
-              : null;
+              : messages.scheduleError === "details"
+                ? "Pick a day, start time and end time for the schedule slot."
+                : null;
 
   return (
     <div className="space-y-5">
@@ -324,6 +346,121 @@ export default async function AdminUserPage({
               </button>
             </form>
           </section>
+
+          {isStudent && (
+            <section className="rounded-2xl border border-[#ececec] bg-white p-5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <CalendarDays className="h-4 w-4 text-[#f15a29]" />
+                  <h2 className="text-sm font-bold text-[#2d2d2d]">Weekly schedule</h2>
+                </div>
+                <span className="rounded-full bg-[#faf9f9] px-2.5 py-1 text-[10px] font-bold text-[#777]">
+                  {scheduleSlots.length} slots
+                </span>
+              </div>
+              <p className="mt-1 text-[11px] text-[#999]">
+                Admin-assigned plan for this student. The student only sees these slots on
+                their schedule page; nothing is generated automatically.
+              </p>
+
+              <form action={addScheduleSlotAction} className="mt-3 space-y-2.5">
+                <input type="hidden" name="studentId" value={user.id} />
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <label className={labelClass}>Day</label>
+                    <select name="day" className={inputClass} defaultValue="Mon">
+                      {DAYS.map((day) => (
+                        <option key={day} value={day}>
+                          {day}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelClass}>Kind</label>
+                    <select name="kind" className={inputClass} defaultValue="class">
+                      <option value="class">Class</option>
+                      <option value="available">Practice window</option>
+                      <option value="blocked">Blocked / rest</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <label className={labelClass}>Start (IST)</label>
+                    <input
+                      name="start"
+                      required
+                      placeholder="5:00 PM"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>End (IST)</label>
+                    <input
+                      name="end"
+                      required
+                      placeholder="5:45 PM"
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className={labelClass}>Label</label>
+                  <input
+                    name="label"
+                    placeholder="e.g. Linear Equations / Doubt window"
+                    className={inputClass}
+                  />
+                </div>
+                <button className="rounded-xl bg-[#f15a29] px-4 py-2 text-xs font-bold text-white hover:bg-[#d94e22]">
+                  Assign slot
+                </button>
+              </form>
+
+              <div className="mt-4 space-y-2">
+                {scheduleSlots.map((slot) => (
+                  <div
+                    key={slot.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#f1f1f1] px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-[#2d2d2d] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
+                          {slot.day}
+                        </span>
+                        <span className="text-xs font-bold text-[#2d2d2d]">
+                          {slot.start}–{slot.end}
+                        </span>
+                        <span className="rounded-full bg-[#faf9f9] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#777]">
+                          {slot.kind}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 truncate text-[11px] text-[#777]">
+                        {slot.label ?? "No label"}
+                      </div>
+                    </div>
+                    <form action={deleteScheduleSlotAction}>
+                      <input type="hidden" name="studentId" value={user.id} />
+                      <input type="hidden" name="slotId" value={slot.id} />
+                      <ConfirmButton
+                        type="submit"
+                        message={`Remove ${slot.day} ${slot.start}–${slot.end} from this student's plan?`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#fecaca] px-2.5 py-1.5 text-[10px] font-bold text-[#dc2626] hover:bg-[#fef2f2]"
+                      >
+                        <Trash2 className="h-3 w-3" /> Remove
+                      </ConfirmButton>
+                    </form>
+                  </div>
+                ))}
+                {scheduleSlots.length === 0 && (
+                  <div className="rounded-xl border border-dashed border-[#e5e5e5] p-4 text-center text-[11px] text-[#999]">
+                    No slots assigned yet. Add the first one above.
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
 
           {isTeacher && profile && (
             <section className="rounded-2xl border border-[#ececec] bg-white p-5">
