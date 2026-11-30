@@ -12,6 +12,15 @@ export function middleware(req: NextRequest) {
   const host = (req.headers.get("host") || "").toLowerCase();
   const url = req.nextUrl;
   const hasSession = req.cookies.has("edzoro_session");
+  const publicClean = [
+    "/login",
+    "/signup",
+    "/forgot-password",
+    "/reset-password",
+    "/verify-email",
+    "/resend-verification",
+  ];
+  const publicPrefixed = publicClean.map((path) => `/app${path}`);
 
   if (host.startsWith("app.")) {
     // Route handlers keep their /app/api path on this host (and clean /api
@@ -42,7 +51,7 @@ export function middleware(req: NextRequest) {
       return NextResponse.next();
     }
 
-    if (url.pathname !== "/login" && url.pathname !== "/signup" && !hasSession) {
+    if (!publicClean.includes(url.pathname) && !hasSession) {
       return NextResponse.redirect(new URL("/login", req.url));
     }
 
@@ -52,8 +61,7 @@ export function middleware(req: NextRequest) {
 
   if (
     url.pathname.startsWith("/app") &&
-    !url.pathname.startsWith("/app/login") &&
-    !url.pathname.startsWith("/app/signup")
+    !publicPrefixed.some((path) => url.pathname === path || url.pathname.startsWith(`${path}/`))
   ) {
     if (!hasSession) {
       const login = new URL("/app/login", req.url);

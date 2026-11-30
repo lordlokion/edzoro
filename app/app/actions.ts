@@ -15,6 +15,8 @@ import {
 } from "@/lib/app/access";
 import { notify, notifyAdmins, notifyStudentTeacher } from "@/lib/app/notify";
 import { parseIstDateTime } from "@/lib/app/format";
+import { createAuthToken, pruneAuthTokens } from "@/lib/app/tokens";
+import { emailPreviewEnabled, sendVerificationEmail } from "@/lib/app/email";
 import { parseThreadId, threadIdFor, type Message, type User } from "@/lib/app/types";
 
 export async function loginAction(formData: FormData) {
@@ -27,6 +29,7 @@ export async function loginAction(formData: FormData) {
   const status = user.status ?? "active";
   if (status === "pending") redirect("/app/login?error=pending");
   if (status === "rejected") redirect("/app/login?error=rejected");
+  if (!user.emailVerifiedAt) redirect("/app/login?error=unverified");
   await startSession(user);
   redirect(homeFor(user.role));
 }
@@ -51,7 +54,8 @@ export async function signupAction(formData: FormData) {
   }
 
   const created = await updateDb((db) => {
-    if (db.users.some((u) => u.email.toLowerCase() === email)) return false;
+    if (db.users.some((u) => u.email.toLowerCase() === email)) return null;
+    pruneAuthTokens(db);
 
     const tones = [
       "from-[#f15a29] to-[#ff9a6c]",
@@ -68,21 +72,29 @@ export async function signupAction(formData: FormData) {
       passwordHash: hashPassword(password),
       grade: Number.isFinite(grade) ? Math.min(10, Math.max(1, Math.round(grade))) : 7,
       status: "pending",
+      sessionVersion: 0,
       avatarTone: tones[Math.floor(Math.random() * tones.length)],
       joined: new Date().toISOString(),
     };
     db.users.push(user);
+    const raw = createAuthToken(db, user.id, "verify", 24 * 60);
     notifyAdmins(db, {
-      kind: "class",
+      kind: "message",
       title: `New student signup — ${name}`,
-      body: `Grade ${user.grade} · waiting for approval and a teacher assignment.`,
+      body: `Grade ${user.grade} · waiting for email verification, approval and a teacher assignment.`,
       href: "/app/admin",
     });
-    return true;
+    return { user, raw };
   });
 
   if (!created) redirect("/app/signup?error=exists");
-  redirect("/app/login?signup=1");
+
+  const mail = await sendVerificationEmail(created.user, created.raw);
+  const preview =
+    mail.previewUrl && emailPreviewEnabled()
+      ? `&preview=${encodeURIComponent(mail.previewUrl)}`
+      : "";
+  redirect(`/app/signup?sent=1${preview}`);
 }
 
 export async function requestReschedule(formData: FormData) {

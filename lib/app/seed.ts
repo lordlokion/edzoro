@@ -48,6 +48,8 @@ export function seed(): DB {
         grade: 7,
         teacherId: TEACHER_ID,
         status: "active",
+        emailVerifiedAt: "2025-04-12T00:00:00.000Z",
+        sessionVersion: 0,
         avatarTone: "from-[#f15a29] to-[#ff9a6c]",
         joined: "2025-04-12",
       },
@@ -58,6 +60,8 @@ export function seed(): DB {
         email: "priya@edzoro.com",
         passwordHash: hashPassword(PASSWORD),
         status: "active",
+        emailVerifiedAt: "2023-01-09T00:00:00.000Z",
+        sessionVersion: 0,
         avatarTone: "from-[#5b6cff] to-[#8b9bff]",
         joined: "2023-01-09",
       },
@@ -68,6 +72,8 @@ export function seed(): DB {
         email: "admin@edzoro.com",
         passwordHash: hashPassword(PASSWORD),
         status: "active",
+        emailVerifiedAt: "2023-01-01T00:00:00.000Z",
+        sessionVersion: 0,
         avatarTone: "from-[#2d2d2d] to-[#6b6b6b]",
         joined: "2023-01-01",
       },
@@ -471,5 +477,6 @@ export function seed(): DB {
     doubts: seedDoubts(at),
     resources: seedResources(at),
     attendance: { [STUDENT_ID]: { present: 23, total: 25 } },
+    authTokens: [],
   };
 }

@@ -10,9 +10,19 @@ The marketing site and the learning portal ship as one Next.js app.
   - Student — `aarav@student.edzoro.com` / `edzoro123`
   - Mentor — `priya@edzoro.com` / `edzoro123`
   - Admin — `admin@edzoro.com` / `edzoro123`
-- **Accounts**: students self-sign up at `/app/signup` and stay `pending` until
-  the admin approves them and assigns a mentor. The admin console at `/app/admin`
-  also creates mentor accounts. Teachers only ever see their assigned roster.
+- **Accounts**: students self-sign up at `/app/signup`, verify their email, and
+  stay `pending` until the admin approves them and assigns a mentor. The admin
+  console at `/app/admin` can create, read, update and delete both student and
+  mentor accounts, reset passwords, verify emails, and open a full per-account
+  view of classes, homework, papers, attempts, doubts and read-only messages.
+  Teachers only ever see their assigned roster.
+- **Email verification & password reset**: signup sends a one-time verification
+  link; `/app/forgot-password` sends a one-time reset link that expires in 60
+  minutes. Resetting a password signs out every existing session for that
+  account. Tokens are stored only as SHA-256 hashes and are single-use. Without
+  an email provider the site shows a generic success message and the admin can
+  mark an email verified manually; preview links are only shown in development
+  or when `EDZORO_EMAIL_PREVIEW=1` is explicitly set on a trusted host.
 - **Routes**: `/app/dashboard`, `/app/classes`, `/app/teacher`, `/app/recordings`,
   `/app/homework`, `/app/tests`, `/app/doubts`, `/app/library`,
   `/app/notifications`, `/app/progress`, `/app/schedule`, `/app/intelligence`,
@@ -49,6 +59,33 @@ The marketing site and the learning portal ship as one Next.js app.
   activity — no seeded performance numbers. No external AI keys required. The
   doubt-centre first explanation (`lib/app/doubtAI.ts`) follows the same
   deterministic approach.
+
+### Transactional email (verification and reset links)
+
+Set **one** provider in the host `.env` (or in the systemd unit env):
+
+```bash
+# Resend (recommended; HTTP API, no extra dependency)
+RESEND_API_KEY=re_...
+EDZORO_EMAIL_FROM='Edzoro <hello@edzoro.com>'
+EDZORO_APP_URL=https://www.edzoro.com/app
+
+# or Postmark
+# POSTMARK_SERVER_TOKEN=...
+# POSTMARK_MESSAGE_STREAM=outbound
+```
+
+The sender domain must be verified with the provider. Use a **subdomain** such
+as `send.edzoro.com` for the provider's SPF/DKIM records so the existing Google
+Workspace MX and the `v=spf1 include:secureserver.net -all` record at the apex
+keep working. Then restart:
+
+```bash
+cd /srv/edzoro && podman compose up -d
+```
+
+Until a provider is configured, signups remain unverified and password reset is
+unavailable; an admin can still verify a student from `/app/admin/users/<id>`.
 
 ### Enabling `app.edzoro.com`
 

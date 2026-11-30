@@ -7,11 +7,16 @@ import { homeFor } from "@/lib/app/access";
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; signup?: string }>;
+  searchParams: Promise<{
+    error?: string;
+    signup?: string;
+    verified?: string;
+    reset?: string;
+  }>;
 }) {
   const user = await getSessionUser();
   if (user) redirect(homeFor(user.role));
-  const { error, signup } = await searchParams;
+  const { error, signup, verified, reset } = await searchParams;
 
   return (
     <div className="grid min-h-screen bg-[#faf9f9] lg:grid-cols-2">
@@ -99,8 +104,20 @@ export default async function LoginPage({
 
           {signup && (
             <div className="mt-5 rounded-xl border border-[#22c55e]/25 bg-[#f0fdf4] px-3.5 py-2.5 text-sm text-[#15803d]">
-              Account created. An admin will approve it and assign your mentor —
-              then you can sign in.
+              Account created. Verify your email, then an admin will approve it and
+              assign your mentor.
+            </div>
+          )}
+
+          {verified && (
+            <div className="mt-5 rounded-xl border border-[#22c55e]/25 bg-[#f0fdf4] px-3.5 py-2.5 text-sm text-[#15803d]">
+              Email verified. If an admin has approved your account, sign in below.
+            </div>
+          )}
+
+          {reset && (
+            <div className="mt-5 rounded-xl border border-[#22c55e]/25 bg-[#f0fdf4] px-3.5 py-2.5 text-sm text-[#15803d]">
+              Password updated. Sign in with your new password.
             </div>
           )}
 
@@ -110,7 +127,17 @@ export default async function LoginPage({
                 ? "Your account is waiting for admin approval. You will be able to sign in once a mentor is assigned."
                 : error === "rejected"
                   ? "This account was not approved. Contact Edzoro on WhatsApp if you think that is a mistake."
-                  : "That email and password don't match. Try again or use a demo login below."}
+                  : error === "unverified"
+                    ? "Please verify your email first. Open the link we emailed you, or request a new one below."
+                    : "That email and password don't match. Try again or use a demo login below."}
+              {error === "unverified" && (
+                <Link
+                  href="/app/resend-verification"
+                  className="mt-2 block font-bold text-[#f15a29] underline"
+                >
+                  Resend verification email
+                </Link>
+              )}
             </div>
           )}
 
@@ -150,6 +177,15 @@ export default async function LoginPage({
               Sign in <ArrowRight className="h-4 w-4" />
             </button>
           </form>
+
+          <div className="mt-3 flex items-center justify-between text-[11px]">
+            <Link href="/app/forgot-password" className="font-semibold text-[#777] hover:text-[#f15a29]">
+              Forgot password?
+            </Link>
+            <Link href="/app/resend-verification" className="font-semibold text-[#777] hover:text-[#f15a29]">
+              Verify email
+            </Link>
+          </div>
 
           <div className="my-6 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wide text-[#bbb]">
             <span className="h-px flex-1 bg-[#ececec]" />

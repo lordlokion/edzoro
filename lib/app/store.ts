@@ -75,6 +75,17 @@ function migrate(db: DB): DB {
   if (!Array.isArray(db.resources)) db.resources = defaults().resources;
   if (!db.attendance || typeof db.attendance !== "object") db.attendance = defaults().attendance;
 
+  // Schema upgrade: accounts created before email verification existed are
+  // treated as already verified. New signups after this point stay unverified.
+  if (!Array.isArray(db.authTokens)) {
+    db.authTokens = [];
+    db.users = db.users.map((u) => ({
+      ...u,
+      emailVerifiedAt: u.emailVerifiedAt ?? u.joined,
+      sessionVersion: u.sessionVersion ?? 0,
+    }));
+  }
+
   // Every account created before roles/status existed is an active account.
   db.users = db.users.map((u) => ({ ...u, status: u.status ?? "active" }));
 

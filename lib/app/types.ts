@@ -13,8 +13,25 @@ export type User = {
   teacherId?: string;
   /** Undefined on legacy rows is treated as active. */
   status?: UserStatus;
+  /** Set when the account owner proves control of the email address. */
+  emailVerifiedAt?: string;
+  /** Bumped on password reset to invalidate existing sessions. */
+  sessionVersion?: number;
   avatarTone: string;
   joined: string;
+};
+
+export type AuthTokenKind = "verify" | "reset";
+
+export type AuthToken = {
+  id: string;
+  userId: string;
+  kind: AuthTokenKind;
+  /** SHA-256 of the raw token; the raw value only ever lives in the email link. */
+  tokenHash: string;
+  createdAt: string;
+  expiresAt: string;
+  usedAt?: string;
 };
 
 export type Teacher = {
@@ -278,6 +295,7 @@ export type DB = {
   doubts: Doubt[];
   resources: Resource[];
   attendance: Record<string, { present: number; total: number }>;
+  authTokens: AuthToken[];
 };
 
 export const STUDENT_ID = "stu_aarav";

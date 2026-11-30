@@ -10,7 +10,7 @@ const COOKIE = "edzoro_session";
 const SECRET = process.env.EDZORO_SESSION_SECRET || "edzoro-dev-session-secret";
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 
-type SessionPayload = { sub: string; role: Role; exp: number };
+type SessionPayload = { sub: string; role: Role; exp: number; ver?: number };
 
 function b64url(input: string) {
   return Buffer.from(input).toString("base64url");
@@ -42,7 +42,12 @@ function readToken(token: string): SessionPayload | null {
 }
 
 export async function startSession(user: User) {
-  const token = createToken({ sub: user.id, role: user.role, exp: Date.now() + MAX_AGE * 1000 });
+  const token = createToken({
+    sub: user.id,
+    role: user.role,
+    exp: Date.now() + MAX_AGE * 1000,
+    ver: user.sessionVersion ?? 0,
+  });
   const store = await cookies();
   store.set(COOKIE, token, {
     httpOnly: true,
@@ -67,6 +72,7 @@ export async function getSessionUser(): Promise<User | null> {
   const db = await getDb();
   const user = db.users.find((u) => u.id === payload.sub) ?? null;
   if (!user || !isActive(user)) return null;
+  if ((payload.ver ?? 0) !== (user.sessionVersion ?? 0)) return null;
   return user;
 }
 

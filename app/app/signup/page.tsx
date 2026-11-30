@@ -10,11 +10,11 @@ export const metadata = { title: "Create your student account" };
 export default async function SignupPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; sent?: string; preview?: string }>;
 }) {
   const user = await getSessionUser();
   if (user) redirect(homeFor(user.role));
-  const { error } = await searchParams;
+  const { error, sent, preview } = await searchParams;
 
   return (
     <div className="grid min-h-screen bg-[#faf9f9] lg:grid-cols-2">
@@ -89,6 +89,34 @@ export default async function SignupPage({
             </div>
           )}
 
+          {sent ? (
+            <div className="mt-5 space-y-3">
+              <div className="rounded-xl border border-[#22c55e]/25 bg-[#f0fdf4] px-3.5 py-2.5 text-sm text-[#15803d]">
+                Account created. Check your inbox for the verification link, then an admin will
+                approve your account and assign a mentor.
+              </div>
+              {preview && (
+                <div className="rounded-xl border border-[#fde68a] bg-[#fffbeb] p-3 text-xs text-[#92400e]">
+                  Email delivery is not configured yet, so verify with this link:
+                  <Link href={preview} className="mt-1 block break-all font-semibold text-[#5b6cff] underline">
+                    {preview}
+                  </Link>
+                </div>
+              )}
+              <Link
+                href="/app/login"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#2d2d2d] px-4 py-3 text-sm font-bold text-white hover:bg-[#1f1f1f]"
+              >
+                Go to sign in
+              </Link>
+              <p className="text-center text-[11px] text-[#999]">
+                Did not get the email?{" "}
+                <Link href="/app/resend-verification" className="font-bold text-[#f15a29] hover:underline">
+                  Resend verification
+                </Link>
+              </p>
+            </div>
+          ) : (
           <form action={signupAction} className="mt-6 space-y-4">
             <div>
               <label htmlFor="name" className="mb-1.5 block text-xs font-semibold text-[#555]">
@@ -159,6 +187,7 @@ export default async function SignupPage({
               Create account <ArrowRight className="h-4 w-4" />
             </button>
           </form>
+          )}
 
           <p className="mt-6 text-center text-xs text-[#777]">
             Already have an account?{" "}

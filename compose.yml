@@ -45,6 +45,11 @@ services:
       DATABASE_URL: "postgres://edzoro:${EDZORO_DB_PASSWORD:-edzoro-local-2026}@db:5432/edzoro"
       # Override on the host for production; the fallback keeps local runs simple.
       EDZORO_SESSION_SECRET: ${EDZORO_SESSION_SECRET:-edzoro-app-session-2026}
+      # Transactional email. Leave empty to use preview links in the UI.
+      RESEND_API_KEY: "${RESEND_API_KEY:-}"
+      POSTMARK_SERVER_TOKEN: "${POSTMARK_SERVER_TOKEN:-}"
+      EDZORO_EMAIL_FROM: "${EDZORO_EMAIL_FROM:-Edzoro <hello@edzoro.com>}"
+      EDZORO_APP_URL: "${EDZORO_APP_URL:-https://www.edzoro.com/app}"
     volumes:
       - edzoro-data:/site/data
     healthcheck:
