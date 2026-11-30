@@ -4,8 +4,8 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 The marketing site and the learning portal ship as one Next.js app.
 
-- **Live at** `www.edzoro.com/app` today; the middleware also serves it at the
-  root of `app.edzoro.com` once that hostname points at the tunnel.
+- **Live at** `www.edzoro.com/app` and at the root of `app.edzoro.com` (the
+  middleware rewrites the host to `/app/*`).
 - **Demo logins** (seeded on first run):
   - Student — `aarav@student.edzoro.com` / `edzoro123`
   - Mentor — `priya@edzoro.com` / `edzoro123`
@@ -67,8 +67,8 @@ Set **one** provider in the host `.env` (or in the systemd unit env):
 ```bash
 # Resend (recommended; HTTP API, no extra dependency)
 RESEND_API_KEY=re_...
-EDZORO_EMAIL_FROM='Edzoro <hello@edzoro.com>'
-EDZORO_APP_URL=https://www.edzoro.com/app
+EDZORO_EMAIL_FROM='Edzoro <no-reply@send.edzoro.com>'
+EDZORO_APP_URL=https://app.edzoro.com
 
 # or Postmark
 # POSTMARK_SERVER_TOKEN=...
@@ -78,7 +78,8 @@ EDZORO_APP_URL=https://www.edzoro.com/app
 The sender domain must be verified with the provider. Use a **subdomain** such
 as `send.edzoro.com` for the provider's SPF/DKIM records so the existing Google
 Workspace MX and the `v=spf1 include:secureserver.net -all` record at the apex
-keep working. Then restart:
+keep working. Production uses the verified `send.edzoro.com` sender; its DKIM,
+SPF/MX and return-path CNAME records live in the `edzoro.com` zone. Then restart:
 
 ```bash
 cd /srv/edzoro && podman compose up -d
@@ -87,11 +88,15 @@ cd /srv/edzoro && podman compose up -d
 Until a provider is configured, signups remain unverified and password reset is
 unavailable; an admin can still verify a student from `/app/admin/users/<id>`.
 
-### Enabling `app.edzoro.com`
+### `app.edzoro.com`
 
-1. Cloudflare DNS → add `CNAME app` → `<tunnel-id>.cfargotunnel.com` (proxied).
+Configured for the `nuc` tunnel:
+
+1. Cloudflare DNS → `CNAME app` → `8ea2f0fd-6356-476c-a6e4-5c7a850808f9.cfargotunnel.com`
+   (proxied).
 2. Tunnel → public hostname `app.edzoro.com` → `http://localhost:8081`.
-3. Nothing to change in code: the middleware rewrites the host to `/app/*`.
+3. Nothing to change in code: the middleware rewrites the host to `/app/*`, so
+   `/` redirects to `https://app.edzoro.com/login`.
 
 ## Getting Started
 
@@ -152,6 +157,7 @@ Cloudflare.
 |---|---|---|
 | <https://edzoro.com> | tunnel `nuc` → `http://localhost:8081` | ✅ live |
 | <https://www.edzoro.com> | tunnel `nuc` → `http://localhost:8081` | ✅ live |
+| <https://app.edzoro.com> | tunnel `nuc` → `http://localhost:8081` (portal) | ✅ live |
 | <https://pte.edzoro.com> | tunnel `nuc` → `http://localhost:8080` (other repo) | ✅ live |
 
 DNS notes: the apex and `pte` CNAMEs were auto-created by the tunnel routes;
