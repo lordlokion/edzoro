@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AuthCard } from "@/components/app/AuthCard";
 import { resendVerificationAction } from "@/app/app/actions-auth";
+import { emailConfigured } from "@/lib/app/email";
 
 export const metadata = { title: "Resend verification email" };
 
@@ -10,6 +11,7 @@ export default async function ResendVerificationPage({
   searchParams: Promise<{ sent?: string; email?: string; preview?: string }>;
 }) {
   const { sent, email, preview } = await searchParams;
+  const mailReady = emailConfigured();
 
   return (
     <AuthCard
@@ -19,7 +21,9 @@ export default async function ResendVerificationPage({
       {sent ? (
         <div className="space-y-3">
           <div className="rounded-xl border border-[#22c55e]/25 bg-[#f0fdf4] px-3.5 py-2.5 text-sm text-[#15803d]">
-            If that email belongs to an unverified Edzoro account, a new link is on its way.
+            {mailReady
+              ? "If that email belongs to an unverified Edzoro account, a new link is on its way."
+              : "Email delivery is not configured yet. Message Edzoro on WhatsApp and an admin will verify your email."}
           </div>
           {preview && (
             <div className="rounded-xl border border-[#fde68a] bg-[#fffbeb] p-3 text-xs text-[#92400e]">

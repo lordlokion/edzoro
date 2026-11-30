@@ -27,9 +27,9 @@ export async function loginAction(formData: FormData) {
     redirect("/app/login?error=invalid");
   }
   const status = user.status ?? "active";
-  if (status === "pending") redirect("/app/login?error=pending");
   if (status === "rejected") redirect("/app/login?error=rejected");
   if (!user.emailVerifiedAt) redirect("/app/login?error=unverified");
+  if (status === "pending") redirect("/app/login?error=pending");
   await startSession(user);
   redirect(homeFor(user.role));
 }

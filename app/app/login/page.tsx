@@ -4,6 +4,7 @@ import { ArrowRight, Check, Sparkles } from "lucide-react";
 import { loginAction } from "@/app/app/actions";
 import { getSessionUser } from "@/lib/app/auth";
 import { homeFor } from "@/lib/app/access";
+import { emailConfigured } from "@/lib/app/email";
 export default async function LoginPage({
   searchParams,
 }: {
@@ -17,6 +18,7 @@ export default async function LoginPage({
   const user = await getSessionUser();
   if (user) redirect(homeFor(user.role));
   const { error, signup, verified, reset } = await searchParams;
+  const mailReady = emailConfigured();
 
   return (
     <div className="grid min-h-screen bg-[#faf9f9] lg:grid-cols-2">
@@ -128,15 +130,24 @@ export default async function LoginPage({
                 : error === "rejected"
                   ? "This account was not approved. Contact Edzoro on WhatsApp if you think that is a mistake."
                   : error === "unverified"
-                    ? "Please verify your email first. Open the link we emailed you, or request a new one below."
+                    ? "Please verify your email first. Open the link we emailed you, or ask an admin to verify it below."
                     : "That email and password don't match. Try again or use a demo login below."}
               {error === "unverified" && (
-                <Link
-                  href="/app/resend-verification"
-                  className="mt-2 block font-bold text-[#f15a29] underline"
-                >
-                  Resend verification email
-                </Link>
+                mailReady ? (
+                  <Link
+                    href="/app/resend-verification"
+                    className="mt-2 block font-bold text-[#f15a29] underline"
+                  >
+                    Resend verification email
+                  </Link>
+                ) : (
+                  <a
+                    href="https://wa.me/918427128631"
+                    className="mt-2 block font-bold text-[#f15a29] underline"
+                  >
+                    Message Edzoro on WhatsApp to verify your email
+                  </a>
+                )
               )}
             </div>
           )}

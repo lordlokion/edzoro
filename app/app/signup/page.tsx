@@ -4,6 +4,7 @@ import { ArrowRight, Check, GraduationCap, ShieldCheck } from "lucide-react";
 import { signupAction } from "@/app/app/actions";
 import { getSessionUser } from "@/lib/app/auth";
 import { homeFor } from "@/lib/app/access";
+import { emailConfigured } from "@/lib/app/email";
 
 export const metadata = { title: "Create your student account" };
 
@@ -15,6 +16,7 @@ export default async function SignupPage({
   const user = await getSessionUser();
   if (user) redirect(homeFor(user.role));
   const { error, sent, preview } = await searchParams;
+  const mailReady = emailConfigured();
 
   return (
     <div className="grid min-h-screen bg-[#faf9f9] lg:grid-cols-2">
@@ -92,8 +94,9 @@ export default async function SignupPage({
           {sent ? (
             <div className="mt-5 space-y-3">
               <div className="rounded-xl border border-[#22c55e]/25 bg-[#f0fdf4] px-3.5 py-2.5 text-sm text-[#15803d]">
-                Account created. Check your inbox for the verification link, then an admin will
-                approve your account and assign a mentor.
+                {mailReady
+                  ? "Account created. Check your inbox for the verification link, then an admin will approve your account and assign a mentor."
+                  : "Account created. Email delivery is not configured yet, so an admin will verify your email and approve your account."}
               </div>
               {preview && (
                 <div className="rounded-xl border border-[#fde68a] bg-[#fffbeb] p-3 text-xs text-[#92400e]">
@@ -110,10 +113,21 @@ export default async function SignupPage({
                 Go to sign in
               </Link>
               <p className="text-center text-[11px] text-[#999]">
-                Did not get the email?{" "}
-                <Link href="/app/resend-verification" className="font-bold text-[#f15a29] hover:underline">
-                  Resend verification
-                </Link>
+                {mailReady ? (
+                  <>
+                    Did not get the email?{" "}
+                    <Link href="/app/resend-verification" className="font-bold text-[#f15a29] hover:underline">
+                      Resend verification
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    Need help?{" "}
+                    <a href="https://wa.me/918427128631" className="font-bold text-[#f15a29] hover:underline">
+                      Message Edzoro on WhatsApp
+                    </a>
+                  </>
+                )}
               </p>
             </div>
           ) : (
